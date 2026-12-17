@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>宝哥提词器 · 滑块重做（2026-11-22）</title>
+<style>
+  :root{
+    --paper:#F2EDE2; --card:#FBF7EE; --card2:#F6F1E5;
+    --ink:#191710; --ink2:#4C463A; --ink3:#6E6759;
+    --rule:#DCD4C3; --rule2:#C3B9A3;
+    --red:#BF3B27; --red-deep:#8E2B1B; --red-wash:#EFDFD8;
+    --serif:'Songti SC','Noto Serif CJK SC','Source Han Serif SC','STSong',serif;
+    --mono:'SF Mono',ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:900px; margin:0 auto; padding:64px 44px 96px;}
+  .kicker{display:flex; align-items:center; gap:10px; font-family:var(--mono); font-size:11px; letter-spacing:.22em; color:var(--ink3); text-transform:uppercase;}
+  .kicker::before{content:''; width:6px; height:6px; background:var(--ink2);}
+  h1{margin:14px 0 0; font-family:var(--serif); font-size:42px; font-weight:600; line-height:1.2;}
+  .sub{margin:10px 0 0; color:var(--ink3); font-size:14px;}
+  .meta{display:flex; flex-wrap:wrap; gap:8px 22px; margin-top:20px; font-family:var(--mono); font-size:11.5px; color:var(--ink3); letter-spacing:.04em;}
+  .meta b{color:var(--ink); font-weight:600;}
+  .hr{height:1px; background:var(--rule); margin:28px 0 0;}
+  h2{margin:52px 0 4px; font-family:var(--serif); font-size:24px; font-weight:600;}
+  h2 .no{font-family:var(--mono); font-size:11px; color:var(--red); letter-spacing:.18em; display:block; margin-bottom:6px;}
+  h3{margin:30px 0 8px; font-size:15.5px; font-weight:600;}
+  p{margin:12px 0;}
+  .lead{font-size:16px; color:var(--ink2);}
+  code{font-family:var(--mono); font-size:12.5px; background:rgba(0,0,0,.055); padding:1px 5px; border-radius:3px;}
+  table{width:100%; border-collapse:collapse; margin:18px 0 6px; font-size:13.5px;}
+  th{text-align:left; font-weight:600; color:var(--ink3); font-size:12px; letter-spacing:.06em; padding:0 10px 8px 0; border-bottom:1px solid var(--rule2);}
+  td{padding:10px 10px 10px 0; border-bottom:1px solid var(--rule); vertical-align:top;}
+  td:first-child{color:var(--ink); font-weight:600;}
+  .num{font-family:var(--mono); font-variant-numeric:tabular-nums;}
+  .bad{color:var(--red-deep);}
+  .good{color:#2E6B47;}
+  ul,ol{margin:12px 0; padding-left:22px;}
+  li{margin:7px 0;}
+  blockquote{margin:20px 0; padding:14px 18px; background:var(--card); border-left:3px solid var(--red); color:var(--ink2); font-size:14px;}
+  blockquote p{margin:0;}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:20px 0;}
+  .box{background:var(--card); border:1px solid var(--rule); border-radius:4px; padding:18px 20px;}
+  .box h4{margin:0 0 8px; font-size:13px; font-family:var(--mono); letter-spacing:.1em; color:var(--ink3);}
+  .box p{margin:6px 0; font-size:13.5px;}
+  figure{margin:22px 0;}
+  figure img{display:block; width:100%; height:auto; border:1px solid var(--rule); border-radius:4px; background:#fff;}
+  figcaption{margin-top:8px; font-size:12px; color:var(--ink3); font-family:var(--mono); letter-spacing:.02em;}
+  .note{font-size:12.5px; color:var(--ink3); margin-top:8px;}
+  .foot{margin-top:56px; padding-top:18px; border-top:1px solid var(--rule); font-family:var(--mono); font-size:11px; color:var(--ink3); display:flex; justify-content:space-between;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="kicker">Baoge · Teleprompter</div>
+  <h1>滑块重做</h1>
+  <p class="sub">从「调不准、还一跳一跳」到「手停在哪，值就在哪」——一次按业界做法重推的交互改造</p>
+  <div class="meta">
+    <span>日期 <b>2026-11-22</b></span>
+    <span>范围 <b>5 个竖滑块 + 默认字号</b></span>
+    <span>测试 <b>51 套全绿</b></span>
+    <span>状态 <b>待真机复核</b></span>
+  </div>
+  <div class="hr"></div>
+
+  <h2><span class="no">01 / RESEARCH</span>先看别人怎么做</h2>
+  <p class="lead">你说「先去网上看看比较好的案例」，我查了 Material / iOS 的实现说明、NN/g 与几篇一线工程复盘，四条结论高度一致：</p>
+
+  <table>
+    <thead><tr><th style="width:26%">业界做法</th><th>依据</th><th style="width:26%">对我们的意思</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>滑块只负责「大概多少」</td>
+        <td>滑块的经典失败是「精度错配」：一条 300px 轨道铺 0–100，每个值只有 3px，手指一次盖住 30–40 个值。要精确值就配数字输入或 −/+ 步进。</td>
+        <td>必须加 −/+，否则「调到 200」永远只能调到邻居</td>
+      </tr>
+      <tr>
+        <td>值要一直可见，且在手指上方</td>
+        <td>手指会盖住拇指，标签放下面等于看不见；主流做法是拇指上方气泡或固定在控件顶端。</td>
+        <td>数值固定在格子顶部，拖动时放大变红</td>
+      </tr>
+      <tr>
+        <td>连续拖 + 松手吸附</td>
+        <td>「全程吸附」会在边界反复横跳；「拖动连续、松手吸附」被普遍评为手感与确定性的最佳平衡。</td>
+        <td>拖动按档走但加滞回，松手按原始坐标精落一次</td>
+      </tr>
+      <tr>
+        <td>触觉只在越档/里程碑给</td>
+        <td>每次位置变化都震会「震到麻木」，还拖慢帧率；只在跨档边界给一次轻震。</td>
+        <td>保留越档轻震，节流从 32ms 提到 52ms</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="note">来源：uxplanet《Mobile UX Design: Sliders》、uxtigers 滑块八条准则、TheLinuxCode 生产级滑块复盘、PickMe 的 Compose 自定义滑块（只在实际跨档时触发触觉）。</p>
+
+  <h2><span class="no">02 / DIAGNOSIS</span>真机为什么反而更难受</h2>
+  <p>上一轮我加了「档位制」，逻辑上更准，但真机更糟。回查代码后，问题不在档位，而是四件事同时成立——每一件单独都足以毁掉手感：</p>
+
+  <table>
+    <thead><tr><th style="width:30%">根因</th><th>具体数字</th><th style="width:22%">体感</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>命中盒子和拇指盒子不是一个</td>
+        <td>事件挂在 94px 高的命中区，拇指走的轨道只有 <span class="num">46px</span> → 手指走 94px、拇指走 46px，比例 <span class="num bad">2.04 : 1</span></td>
+        <td>拇指永远追不上手指</td>
+      </tr>
+      <tr>
+        <td>按下即「点哪到哪」</td>
+        <td>一碰轨道就把值绝对定位到手指处；32 档塞进 46px = <span class="num bad">1.44px/档</span></td>
+        <td>想微调，先被甩走一大截；随后 1px 抖动就跳档</td>
+      </tr>
+      <tr>
+        <td>每帧都走完整提交流程</td>
+        <td>一次 <code>touchmove</code> = setData <span class="num">1100B</span>（五十多个字段）+ <code>wx.setStorageSync</code> 同步写盘 + 排版重扫。<span class="num bad">60 次/秒</span></td>
+        <td>JS 线程被写盘堵住，触摸事件排队，拇指落后再一次性追上——「跳跃」的真身</td>
+      </tr>
+      <tr>
+        <td>拇指位置有两个公式</td>
+        <td>拖动按索引算、视图里 <code>pctFontSize</code> 仍按线性算（45→150）</td>
+        <td>拇指画在 A 处、值在 B 档，眼睛和数字对不上</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <blockquote><p>关键教训：上一轮我在测试里模拟触摸，坐标是理想值、写盘是空操作，所以「1px 不动」全部通过——但真机的手抖、写盘、异步回调，测试里一个都没有。</p></blockquote>
+
+  <h2><span class="no">03 / DESIGN</span>新设计：把三个坐标系合成一个</h2>
+  <p>一条滑块其实有三个坐标系：手指的像素、值的区间、拇指在轨道上的百分比。旧的实现三个各算各的。新实现先算「第几档」，值和拇指位置都从索引反推——这是「准」的地基。</p>
+
+  <div class="grid2">
+    <div class="box">
+      <h4>GEOMETRY</h4>
+      <p>格子 132px 重新分配：数值 13 + 步进 19 + <b>轨道 66</b> + 标签 10。</p>
+      <p>命中区彻底等于轨道盒（<code>.tp-vtrack</code> 在 <code>.tp-vhit</code> 内上下贴 0），手指 1px = 拇指 1px。</p>
+      <p>轨道 46 → <b>66px</b>，每档从 1.44px 提到 <b>3.3px</b>。</p>
+    </div>
+    <div class="box">
+      <h4>INTERACTION</h4>
+      <p><b>按下不改值</b>：取消「点哪到哪」，一碰不再甩走。</p>
+      <p><b>死区 3px</b>：按下第一下的抖动不改值。</p>
+      <p><b>平滑</b>：小位移按 0.6 跟手滤噪；单帧 &gt;8px 直接跟手（否则快拖只走到 60%）。</p>
+      <p><b>滞回 0.62 档</b>：落档后要再走 0.62 档才换，边界不横跳。</p>
+      <p><b>松手精落</b>：用最后那个原始坐标再算一次并跳过滞回。</p>
+    </div>
+  </div>
+
+  <h3>−/+ 步进：滑块管「大概」、按钮管「就是这个数」</h3>
+  <p>每个格子加了 <b>−</b> / <b>+</b>，一次一档；长按 120ms 后每 110ms 连发（跨大区间不用点十几下）。这是滑块尺寸受限时唯一能做「精确输入」的手段，也是 iOS 上 slider 与 stepper 配对的通用解法。</p>
+
+  <h3>档位表瘦身：只留人真的会用的数</h3>
+  <table>
+    <thead><tr><th style="width:24%">参数</th><th>档位</th><th style="width:18%">每档像素</th></tr></thead>
+    <tbody>
+      <tr><td>速度</td><td class="num">21 档：20 30 40 50 60 80 100 120 150 180 200 250 300 400 500 600 750 900 1100 1300 1500</td><td class="num">3.30px</td></tr>
+      <tr><td>字号</td><td class="num">20 档：11 13 15 17 20 23 26 30 34 38 42 46 50 56 64 74 88 105 125 150</td><td class="num">3.47px</td></tr>
+      <tr><td>行距 / 字距</td><td class="num">0.9–3.0 步 0.1（22 档） / 0–20 步 1（21 档）</td><td class="num">3.0 / 3.3px</td></tr>
+      <tr><td>指示线</td><td class="num">0–90，改成步 5（19 档，原来 91 档 0.8px 一档）</td><td class="num">3.7px</td></tr>
+    </tbody>
+  </table>
+
+  <figure>
+    <img src="img/slider_compare_2x.png" alt="滑块格前后对比">
+    <figcaption>左：旧（轨道 46px、无步进、每帧写盘）　右：新（轨道 66px、−/+ 一档一档走、拖动只改视图）</figcaption>
+  </figure>
+
+  <h2><span class="no">04 / COST</span>真机开销：写盘从 60 次/秒变成 0</h2>
+  <p>拖动期间只改视图（<code>_applySliderLive</code>），落盘与重排全部挪到松手那一下。实测一次 60 帧的拖动：</p>
+
+  <table>
+    <thead><tr><th style="width:30%">指标</th><th>改前</th><th>改后</th></tr></thead>
+    <tbody>
+      <tr><td>60 帧内 setData 次数</td><td class="num">60（每帧一次）</td><td class="num good">11（值没变就不发）</td></tr>
+      <tr><td>单帧 payload</td><td class="num">1100 B</td><td class="num good">492 B</td></tr>
+      <tr><td>拖动 1 秒总数据量</td><td class="num bad">约 66 KB</td><td class="num good">约 4.9 KB</td></tr>
+      <tr><td>同步写盘</td><td class="num bad">60 次</td><td class="num good">0 次（松手 1 次）</td></tr>
+      <tr><td>排版重扫</td><td class="num bad">60 次</td><td class="num good">0 次（90ms 防抖，松手落定）</td></tr>
+    </tbody>
+  </table>
+  <p class="note">写盘与重扫才是真机卡顿的主因——setData 的字节数反而次要。测试里这两项都是空操作，所以上一轮完全没被暴露。</p>
+
+  <h2><span class="no">05 / FONT</span>默认字号 45 → 38</h2>
+  <p>393 屏扣掉左右 32px 边距，45px 一行只放 5–6 个字，几乎每句都折行；38px 一行能放 8 个字，折行明显减少，而字号仍然够大。行盒比例不变（1.2 系数 × 1.5 行距 = 1.8 倍），所以疏密观感一致，只是每行多两个字。</p>
+  <p class="note">只影响新装与「恢复默认」；已存过设置的用户保持原字号，不会被悄悄改掉。</p>
+
+  <figure style="max-width:460px; margin-left:auto; margin-right:auto">
+    <img src="img/menu_panel_after.png" alt="改造后的提词设置面板">
+    <figcaption>改造后：默认字号 38、五个滑块都带 −/+、轨道明显加长</figcaption>
+  </figure>
+
+  <h2><span class="no">06 / VERIFY</span>验证</h2>
+  <ul>
+    <li><b>51 套测试全绿</b>（新增/重写 <code>slider_precision.test.js</code> 45 条，几何直接从真 WXSS 里读，不另写一套数字）</li>
+    <li>核心契约：按下不改值（5 个滑块逐个验）／抖动 2px 不变／走满轨道到两端／走 1/4 轨道索引走 1/4／步进 ±1 档／长按连发与松手停／松手落整档／拖动期间 0 次写盘／单帧 ≤6 字段／拇指 pct 与值同源</li>
+    <li><code>page_lint</code> + <code>wxml_lint</code> 0 告警</li>
+    <li>视觉：393 宽逐格目视，数值/按钮/轨道/标签四层不重叠，0% 与 100% 时拇指都不压标签</li>
+  </ul>
+
+  <h2><span class="no">07 / PATCH</span>真机反馈后的两个补丁</h2>
+
+  <h3>a) −/+ 点了完全没反应</h3>
+  <p>根因在模板：生成格子时用了 <code>%s</code> 占位，但只替换了 <code>{d}</code> / <code>{c}</code>，于是 10 个按钮的 <code>data-slider</code> 全是字面量 <code>%s</code>。<code>_sliderSpec('%s')</code> 返回 null，<code>_stepSlider</code> 直接静默返回——看得见、点不动。</p>
+  <p><b>防线</b>：新增一条测试，从 WXML 里抽每个按钮的 <code>data-slider</code> / <code>data-dir</code>，按真机的 dataset 逐个喂给 <code>onSliderStep</code>，10 个必须全部真的改值。之前那些「直接调方法」的测试永远发现不了这类问题。</p>
+
+  <h3>b) 横屏竖屏速度不一样</h3>
+  <p>根因：设置本来就按方向分两套存（<code>__portrait</code> / <code>__landscape</code>），速度也被拆成了两个数。竖屏调 200、转屏变回旧值，看着就像功能坏了。</p>
+  <p><b>改法</b>：新增 <code>SHARED_KEYS = [speedUnit, speedCpm, speed]</code>，写任一方向时镜像到另一方向；<b>字号 / 行距 / 版心仍各存一套</b>——横屏本来就该用不同字号。「恢复默认」也同步速度。</p>
+
+  <h3>c) 一次点击走多少</h3>
+  <table>
+    <thead><tr><th style="width:22%">控件</th><th>一次 −/+</th><th style="width:34%">为什么</th></tr></thead>
+    <tbody>
+      <tr><td>速度</td><td class="num">一档（≈ +15~30%）：200→250、300→400</td><td>再细就落不到滑块档位上</td></tr>
+      <tr><td>字号</td><td class="num">一档：38→42、46→50</td><td>2–4 号是肉眼能分辨的最小变化</td></tr>
+      <tr><td>行距</td><td class="num">0.1</td><td>与拖动步长一致</td></tr>
+      <tr><td>字距</td><td class="num">1px</td><td>与拖动步长一致</td></tr>
+      <tr><td>指示线</td><td class="num">5%</td><td>1% 在 66px 上是 0.7px，调不动</td></tr>
+    </tbody>
+  </table>
+  <p class="note">步进量必须与滑块的档位网格完全一致：否则点两下之后，拇指还停在旧位置、数字已经变了，又回到「看得见的不准」。要大范围移动就长按连发（110ms/档）。</p>
+
+  <h2><span class="no">08 / TODO</span>真机请重点看</h2>
+  <ol>
+    <li><b>拇指是否跟手</b>：慢速上下拖，拇指应该和手指同速，不再「追」。</li>
+    <li><b>手指不动时值是否稳</b>：按在轨道上 3 秒不松，数字不该自己变。</li>
+    <li><b>−/+ 长按</b>：按住不放应连续走档，松手立刻停。</li>
+    <li><b>0% / 100%</b>：拖到顶底，拇指不压标签、不压按钮。</li>
+    <li><b>滚动菜单后再拖</b>：面板滚过一段再调，仍应正常（相对拖动已经不依赖坐标）。</li>
+    <li>320 小屏：五个格子的 −/+ 是否还挤得下。</li>
+  </ol>
+
+  <div class="foot">
+    <span>BAOGE TELEPROMPTER · SLIDER REDESIGN</span>
+    <span>2026-11-22</span>
+  </div>
+</div>
+</body>
+</html>

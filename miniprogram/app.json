@@ -4,14 +4,15 @@
     "pages/edit/edit",
     "pages/teleprompter/teleprompter",
     "pages/settings/settings",
-    "pages/preview/preview"
+    "pages/preview/preview",
+    "pages/remote/remote"
   ],
   "window": {
-    "backgroundTextStyle": "light",
-    "navigationBarBackgroundColor": "#000000",
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#F2F2F7",
     "navigationBarTitleText": "宝哥提词器",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#000000"
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F2F2F7"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

@@ -24,9 +24,15 @@ const roleEngine = require('../../engine/role.js')
 const settingsEngine = require('../../engine/settings.js')
 const timeline = require('../../engine/timeline.js')
 const prefsEngine = require('../../engine/prefs.js')
+/** 双击判定窗口：300ms 是 iOS/安卓系统默认的双击间隔，短了新手按不出来，长了单击会显得迟钝 */
+const DOUBLE_TAP_MS = 300
+// 蓝牙遥控（占位）：见 engine/remote.js 顶部的调研结论 —— 小程序收不到系统键盘/音量键，
+// 必须配自定义 BLE 外设。这里先把「按键 → 动作」的接线做好，样机到位就能用。
+const remote = require('../../engine/remote.js')
 const ScrollEngine = require('../../engine/scroll.js')
 const StatsCollector = require('../../engine/stats.js')
 const vad = require('../../engine/vad.js')
+const device = require('../../engine/device.js')
 const util = require('../../utils/util.js')
 
 /** 菜单里滑块的几何缓存键 */
@@ -85,7 +91,19 @@ Page({
     bg: '#000000',
     textColor: '#FFFFFF',
     isDark: true,
+    /*
+     * 界面明暗（只影响「设置抽屉」这类外壳，不影响台词区）。
+     * 台词区由 colorScheme（经典/护眼/白底）决定 —— 两件事，
+     * 夜里把台词刷黑是错的，看稿要什么颜色由用户当下的场景决定。
+     */
+    uiDark: false,
     mirror: false,
+    /*
+     * 控制栏（时钟 / 右侧进度 / ☰）是否收起。
+     * 单击屏幕切换它，双击才切播放 —— 分开之后，「调控制栏」和「停一下」
+     * 不会再互相打断（改之前单击根本停不下来，见 tap_gesture.test.js）。
+     */
+    chromeOff: false,
     showGuide: true,
     showCue: true,
     cuePosition: 50,
@@ -158,13 +176,32 @@ Page({
     voiceLevel: 0,
     voiceCalibrating: false,
     voiceTip: '',
+    // ── 声控可调（2026-11-30）：同默认值等于老行为，见 engine/vad.js 的 SENS_FACTOR ──
+    voiceSens: 'mid',
+    voiceSensLabel: '中',
+    voiceSilenceMs: 800,
+    voiceSilenceLabel: '0.8s',
+    // ── 排练：角色视角 / 遮挡背词 ──
+    rolePickOpen: false,
+    rolePickList: [], // [{ name, color, on }]
+    roleFilterCount: 0, // 0 = 全部
+    roleFilterText: '全部',
+    myRole: '',
+    myRoleLabel: '未选',
+    concealLevel: 0,
+    concealLabel: '关',
+    // ── 单句大字卡 ──
+    cardLine: null, // { role, body, color }
+    cardFontSize: 48,
     finishHint: '',
     guideVisible: false,
     themePresets: [],
     scrollStyle: 'smooth',
     scrollMode: 'auto',
     blobMode: false,
-    blobLineCount: 0
+    blobLineCount: 0,
+    // 正在拖的滑块 id：拖动时把数值放大加粗，手指底下就能看清当前值
+    draggingSlider: ''
   },
 
   /* ======================================================================
@@ -172,6 +209,7 @@ Page({
    * ==================================================================== */
 
   onLoad(options) {
+    this._bindRemote()
     this.allLines = []
     this.allRoles = []
     this.allAliases = {}
@@ -234,7 +272,10 @@ Page({
     this.engine = new ScrollEngine({
       onUpdate: this._onUpdate.bind(this),
       onEnd: this._onEnd.bind(this),
-      onLoop: this._onLoop.bind(this)
+      onLoop: this._onLoop.bind(this),
+      // 低端机降到 ~30fps：匀速平移的纯文字看不出差别，但主线程唤醒与
+      // 跨线程 setData 直接减半 —— 这才是低端机上「不顿」的关键（见 engine/device.js）
+      frameMs: device.frameMs()
     })
     this.stats = new StatsCollector({})
     this.voice = new vad.VoiceController()
@@ -271,9 +312,29 @@ Page({
   },
 
   onShow() {
+    // 主题先同步：即使还没 _launched（首帧），抽屉的颜色也不能是错的
+    this._syncUiTheme()
+    // 从后台/别的页面回来：socket 多半已死，让引擎自己重连
+    this._syncRemoteLink()
     if (!this._launched) return
     this._updateScriptPos()
     this._applyScreenPrefs(this.data.settings)
+  },
+
+  /** 跟随全局界面主题（首页右上角切换）。只在真的变了才 setData */
+  _syncUiTheme() {
+    let theme = 'light'
+    try {
+      const a = getApp()
+      if (a && typeof a.getTheme === 'function') theme = a.getTheme()
+      // 提词页永远是黑底（白字才看得清），所以回弹区固定黑 ——
+      // 不跟着 uiTheme 走，否则浅色主题下往下拉会露出一条浅灰。
+      if (a && typeof a.applyWindowBg === 'function') a.applyWindowBg('dark')
+    } catch (e) {
+      theme = 'light'
+    }
+    const uiDark = theme === 'dark'
+    if (this.data.uiDark !== uiDark) this.setData({ uiDark })
   },
 
   onHide() {
@@ -287,6 +348,10 @@ Page({
   },
 
   onUnload() {
+    if (this._remoteOff) {
+      this._remoteOff()
+      this._remoteOff = null
+    }
     // 退出前先落盘（engine.current 是逐帧实时位置，无需反算）
     this._savePosition()
     if (this.engine) this.engine.stop()
@@ -297,6 +362,178 @@ Page({
     if (this._layoutTimer) clearTimeout(this._layoutTimer)
     this._restoreScreen()
     this._finalizeStats(false)
+  },
+
+  /* ======================================================================
+   * 蓝牙遥控（占位接线，2026-11-23）
+   * ----------------------------------------------------------------------
+   * remote.isAvailable() 现在恒为 false，所以这段不会真的被触发；
+   * 但它保证「协议一旦接通，页面不用再改一行」——
+   * 将来做双机遥控（另一台手机发同样的按键码）也复用同一个入口。
+   * ==================================================================== */
+  _bindRemote() {
+    if (this._remoteOff) return
+    this._rcPeers = 0
+    this._remoteOff = remote.onKey((e) => {
+      if (!e) return
+      if (e.type === 'key') {
+        this._onRemoteKey(e.name)
+        return
+      }
+      if (e.type === 'seek') {
+        this._onRemoteSeek(e)
+        return
+      }
+      if (e.type === 'link') {
+        // 只在「0 → 1」时提示，避免每次心跳/重连都弹一下
+        const peers = (e.link && e.link.peers) || 0
+        if (peers > 0 && this._rcPeers === 0) {
+          wx.showToast({ title: '遥控已连接', icon: 'none', duration: 1200 })
+          // 刚连上先送一帧：否则对面要等到下一次滚动才知道现在念到哪
+          this._pushRemoteState(true)
+        }
+        this._rcPeers = peers
+      }
+    })
+  },
+
+  /**
+   * 遥控机拖/点进度 → 落位。
+   * 一律走 _seekPx：和手势拖动、进度条拖动是同一条路径，
+   * 焦点行、进度百分比、持久化位置全部自动跟着走。
+   */
+  _onRemoteSeek(e) {
+    const total = Number(this.data.totalScroll) || 0
+    if (!total) return
+    if (typeof e.p === 'number' && isFinite(e.p)) {
+      this._seekPx(total * Math.max(0, Math.min(1, e.p)))
+      return
+    }
+    if (typeof e.d === 'number' && isFinite(e.d)) {
+      const lh = Number(this.data.lineHeightPx) || 60
+      const cur = this.engine ? this.engine.current : this.data.offset
+      this._seekPx(cur + e.d * lh)
+    }
+  },
+
+  /**
+   * 把「现在念到哪」推给遥控机 —— 这就是用户要的「实时看到滚到哪」。
+   *
+   * 三条约束，决定了它必须是节流 + 只发窗口：
+   *   1) 播放时每帧都会回调，逐帧发等于把 60 包/秒塞进蓝牙/WiFi，手机发烫；
+   *   2) 整篇台词可能有几万字，一次序列化就能卡住低端机；
+   *   3) 遥控机屏幕就那么大，看得见的只有当前 ±7 行。
+   * 所以：正常机 200ms 一次（低端机 320ms，见 device.remotePushMs）、
+   * 位移不足 2px 且状态没变就不发、只发视线附近的行。
+   */
+  _pushRemoteState(force) {
+    if (!remote.isLinkReady()) return
+    const off = this.engine ? this.engine.current : this.data.offset || 0
+    const total = Number(this.data.totalScroll) || 0
+    const p = total ? off / total : 0
+    const st = this.data.status === 'playing' ? 'play' : this.data.status === 'paused' ? 'pause' : 'stop'
+    const now = Date.now()
+
+    if (!force) {
+      if (now - (this._rcLastAt || 0) < device.remotePushMs()) return
+      if (
+        st === this._rcLastStatus &&
+        Math.abs(off - (this._rcLastOff || 0)) < 2 &&
+        Math.abs(p - (this._rcLastP || 0)) < 0.002
+      ) {
+        return
+      }
+    }
+
+    const lines = this.displayLines || []
+    if (!lines.length) return
+
+    // 超长稿降级模式：整篇只有一行，按比例截一段字给对面看
+    if (this.data.blobMode) {
+      const body = (lines[0] && lines[0].body) || ''
+      const at = Math.floor(body.length * p)
+      this._rcLastAt = now
+      this._rcLastStatus = st
+      this._rcLastOff = off
+      this._rcLastP = p
+      remote.sendState({ s: st, p: Math.round(p * 1000) / 1000, f: 0, w: [body.slice(Math.max(0, at - 80), at + 160)] })
+      return
+    }
+
+    const focus = this._focusIndexOf(off)
+    const from = Math.max(0, focus - 6)
+    const to = Math.min(lines.length, focus + 9)
+    const w = []
+    for (let i = from; i < to; i++) {
+      const L = lines[i]
+      if (!L) continue
+      // 角色名和正文拼成一行纯文本：遥控页不需要颜色，只要「念到哪一句」
+      const raw = L.rolePrefix ? L.rolePrefix + (L.body || '') : L.body || ''
+      w.push(String(raw).replace(/[\s\u00a0]+/g, ' ').trim().slice(0, 120))
+    }
+
+    this._rcLastAt = now
+    this._rcLastStatus = st
+    this._rcLastOff = off
+    this._rcLastP = p
+    remote.sendState({ s: st, p: Math.round(p * 1000) / 1000, f: focus - from, w })
+  },
+
+  /**
+   * 遥控连接跟随「用户是否开过」这个开关：
+   * 开过就自动恢复，没开过就不打扰 —— 不要一进提词页就去连服务器。
+   */
+  _syncRemoteLink() {
+    try {
+      if (!remote.isRelayConfigured()) return
+      if (!remote.isLinkOn()) return
+      remote.linkStart().catch(() => {})
+    } catch (e) {
+      /* 遥控是增强功能，任何异常都不该影响提词本身 */
+    }
+  },
+
+  /**
+   * 按键 → 动作。
+   * 刻意全部复用页面上已有的方法（onTapPlay / _stepSlider / _seekPx），
+   * 不另开一套逻辑 —— 遥控和手点必须走同一条路径，否则调速档位、
+   * 落盘时机、进度条同步这些细节迟早会分叉。
+   */
+  _onRemoteKey(name) {
+    if (!name) return
+    const lineH = Number(this.data.lineHeightPx) || 60
+    const cur = this.engine ? this.engine.current : this.data.autoTop
+
+    if (name === 'PLAY_PAUSE') {
+      this.onTapPlay()
+      return
+    }
+    if (name === 'SPEED_UP' || name === 'SPEED_DOWN') {
+      this._stepSlider('vs-speed', name === 'SPEED_UP' ? 1 : -1)
+      return
+    }
+    if (name === 'BACK') {
+      this._seekPx(cur - lineH * 3)
+      if (this.data.status === 'playing') this._savePosition()
+      return
+    }
+    if (name === 'FORWARD') {
+      this._seekPx(cur + lineH * 3)
+      if (this.data.status === 'playing') this._savePosition()
+      return
+    }
+    if (name === 'TOP') {
+      this._seekPx(0)
+      return
+    }
+    if (name === 'MIRROR') {
+      // 镜像与菜单里的开关是同一个方法，遥控和手点绝不分叉
+      this.onToggleMirror()
+      return
+    }
+    if (name === 'NEXT_SCRIPT') {
+      this.onTapNextScript()
+    }
   },
 
   onResize(res) {
@@ -503,23 +740,72 @@ Page({
     this.allAliases = parsed.alias || {}
 
     const textColor = s.textColor
+    /*
+     * 遮挡背词（2026-11-30）
+     * ──────────────────────────────────────────────────────────────
+     * 只遮「我的角色」的台词，对手的照常显示 —— 这才是背词，不是藏稿。
+     *
+     * 关键约束：**被遮的字必须仍然占位**。
+     * 若直接把文字截断，这一行的换行数会变 → 行高变 → 整个滚动地形图错位，
+     * 一开遮挡进度就跳。所以拆成 body + rest 两个 text，
+     * rest 用 visibility:hidden 隐藏但保留布局，宽度与换行跟原文一模一样。
+     * 两段加起来始终等于原文，setData 体积不变。
+     */
+    const myRole = s.myRole || ''
+    const lv = s.concealLevel || 0
     const lines = parsed.lines.map((line, i) => {
       const roleColor = line.role ? roleEngine.colorOf(parsed.roles, line.role) : null
       const role = wantRole && line.role ? line.role : null
-      return {
+      const rawRole = line.role || ''
+      const fullBody = line.body !== undefined ? line.body : line.text
+      let body = fullBody
+      let rest = ''
+      if (myRole && lv > 0 && rawRole === myRole) {
+        if (lv === 1) {
+          /*
+           * 首字提示：**整句**只露前两字。
+           *
+           * 坑：parser 会按行宽把长句折成多行（一句话可能是 2–3 个 line），
+           * 若逐行截前两字，屏幕上会变成「每行露两字」——等于几乎没遮住。
+           * 所以只有整句的第一行（isSectionStart）露两字，折出来的续行全隐。
+           */
+          if (line.isSectionStart !== false) {
+            body = fullBody.slice(0, 2)
+            rest = fullBody.slice(2)
+          } else {
+            body = ''
+            rest = fullBody
+          }
+        } else {
+          body = ''
+          rest = fullBody
+        }
+      }
+      // 空台词行：只有「角色（画外）：」前缀、没有任何台词正文（原稿多敲的一行）。
+      // 仅显示层弱化为灰字，原文/行数/行高都不动；超长角色名被拆出的前缀续行
+      // （isSectionStart=false）与遮挡模式产生的空 body 都不算（这里看的是 fullBody）。
+      const emptyRole = !!(line.rolePrefix && fullBody === '' && line.isSectionStart !== false)
+      const vm = {
         _i: i,
         role: role,
+        rawRole: rawRole,
+        isStart: line.isSectionStart !== false,
+        emptyRole: emptyRole,
         // 段首行才带角色名前缀（内联渲染）；续行只显示正文
         showRole: !!(role && line.isSectionStart !== false),
         rolePrefix: role && line.rolePrefix ? line.rolePrefix : '',
         text: line.text,
-        body: line.body !== undefined ? line.body : line.text,
+        body: body,
         color: role && roleColor ? roleColor : textColor,
         prefixColor: role && roleColor ? roleColor : textColor,
         bodyColor: textColor,
         roleBg: role && roleColor ? hexToRgba(roleColor, 0.2) : 'rgba(255,255,255,0.12)',
         sectionIndex: line.sectionIndex
       }
+      // 没遮挡的行不带 rest 字段：模板里 wx:if 取 undefined 同样是假，
+      // 但每行少一个空串字段，千行稿能省下几十 KB 的 setData 体积。
+      if (rest) vm.rest = rest
+      return vm
     })
 
     this.allLines = lines
@@ -551,6 +837,7 @@ Page({
           rolePrefix: '',
           text: '',
           body: blobText,
+          rest: '',
           color: textColor,
           prefixColor: textColor,
           bodyColor: textColor,
@@ -621,13 +908,13 @@ Page({
       endPad: endPad,
       totalScroll: totalScroll,
       viewportHeight: this.winHeight,
-      pctSpeed: this._pctOfSpeed(s),
-      pctFontSize: pct(s.fontSize, settingsEngine.FONT_SIZE_MIN, settingsEngine.FONT_SIZE_MAX),
-      pctLineHeight: pct(s.lineHeight, settingsEngine.LINE_HEIGHT_MIN, settingsEngine.LINE_HEIGHT_MAX),
-      pctLetterSpacing: pct(s.letterSpacing, settingsEngine.LETTER_SPACING_MIN, settingsEngine.LETTER_SPACING_MAX),
-      pctCue: pct(s.cuePosition, settingsEngine.CUE_MIN, settingsEngine.CUE_MAX),
-      pctWidth: pct(s.contentWidth, settingsEngine.CONTENT_WIDTH_MIN, settingsEngine.CONTENT_WIDTH_MAX),
-      pctCountdown: pct(s.countdown, 0, settingsEngine.COUNTDOWN_MAX),
+      pctSpeed: this._pctOfKey('speed', s),
+      pctFontSize: this._pctOfKey('fontSize', s),
+      pctLineHeight: this._pctOfKey('lineHeight', s),
+      pctLetterSpacing: this._pctOfKey('letterSpacing', s),
+      pctCue: this._pctOfKey('cuePosition', s),
+      pctWidth: this._pctOfKey('contentWidth', s),
+      pctCountdown: this._pctOfKey('countdown', s),
       speedText: settingsEngine.speedLabel(s),
       speedUnitText: settingsEngine.speedUnitLabel(s),
       speed: s.speedUnit === 'px' ? s.speed : s.speedCpm,
@@ -640,6 +927,8 @@ Page({
       blobMode: blobMode,
       blobLineCount: this._blobLineCount
     }
+    // 排练区的视图字段跟着主 patch 一起下发，避免进页面时多渲染一轮
+    Object.assign(patch, this._rehearsalPatch())
     this.setData(patch)
 
     // 用估算高度先配一遍引擎（真实高度由 _measureContent 量出后 _finishLayout 再配一次）
@@ -957,13 +1246,19 @@ Page({
     return r.msPerPx
   },
 
+  /**
+   * 档位制参数的滑块位置：按「第几档 / 总档数」算。
+   * 若仍用线性/对数映射，拇指会画在 A 处而实际值已经吸到 B 档，
+   * 拖动时就会出现「拇指和手指不同步」的错觉。
+   */
+  _pctOfSteps(steps, value) {
+    if (!steps || steps.length < 2) return 0
+    const idx = this._stepsIndexNear(steps, value)
+    return Math.round((idx / (steps.length - 1)) * 1000) / 10
+  },
+
   _pctOfSpeed(s) {
-    if (s.speedUnit === 'px') {
-      return pct(s.speed, timeline.LEGACY_SPEED_MIN, timeline.LEGACY_SPEED_MAX)
-    }
-    // 对数刻度：滑块位置与「速度的倍数」成正比（详见 timeline.cpmRatio 注释），
-    // 否则 20–1200 的线性映射会把 200 挤在 15% 处，200→300 只占 4% 行程。
-    return Math.round(timeline.cpmRatio(s.speedCpm) * 1000) / 10
+    return this._pctOfKey('speed', s)
   },
 
   /* ======================================================================
@@ -1057,6 +1352,9 @@ Page({
     // 只发一次 setData：以前这里还每 8 帧塞一次 visibleLines，
     // 那一帧要重建几十个节点 → 掉帧 → 「隔一会儿顿一下」。现在列表恒定，不再重建。
     this.setData(patch)
+
+    // 遥控机在看就把当前位置推过去（内部 200ms 节流；没连接时这里是一次极轻的返回）
+    this._pushRemoteState()
   },
 
   _onEnd() {
@@ -1073,6 +1371,7 @@ Page({
       finished: true
     })
     this._savePosition()
+    this._pushRemoteState(true)
 
     if (this.data.settings.loop) {
       setTimeout(() => {
@@ -1092,24 +1391,79 @@ Page({
     const ratio = Math.max(0, Math.min(1, Number(p) || 0))
     if (this.engine) this.engine.seekProgress(ratio)
     this._syncOffsetFromEngine()
-    this._updateVisible(true)
+    // 不再 _updateVisible(true)：lines 由 _parseAndLayout / _applyRoleFilter 负责，
+    // 这里 force 一次等于把整篇台词重新过桥一遍（详见 _seekPx 注释）。
   },
 
-  /** 跳转到指定像素位置 */
-  _seekPx(px) {
+  /**
+   * 跳转 / 拖拽的唯一落位出口。
+   *
+   * 拖拽卡顿的两个根因都在这里，改之前每次 touchmove 要付：
+   *   1) _updateVisible(true) —— force 绕过「引用相等就跳过」的判断，
+   *      把整份 lines（长稿几百上千个行对象）重新序列化过桥一次。
+   *      60Hz 的路径上，等于每秒把整篇台词往渲染层搬 60 遍。低端机必卡。
+   *      列表只在真变了的地方推送（_parseAndLayout / _applyRoleFilter）。
+   *   2) offset / autoTop / freeTop / finished / 进度 分散在 2–3 次 setData，
+   *      每帧多两次跨线程往返。现在合并成一次，且只发真的变了的字段。
+   *
+   * @param {number} px 目标像素
+   * @param {{drag?: boolean}} [opts] drag=true 表示手势拖拽中，跳过焦点行重算
+   */
+  _seekPx(px, opts) {
+    const o = opts || {}
     const total = this.data.totalScroll
     const target = Math.max(0, Math.min(total, Math.round(px || 0)))
-    if (this.engine) this.engine.syncTo(target)
+    // silent：位置由下面这一次 setData 统一写，别让引擎在停表时再回推一次
+    if (this.engine) this.engine.syncTo(target, { silent: true })
     this._freeTop = target
+    // 下一帧引擎回调要能立即发一次，别被亚像素过滤吞掉
     this._lastOffsetSent = -1
-    this.setData({
-      autoTop: target,
-      offset: target,
-      freeTop: target,
-      finished: false
-    })
-    this._updateVisible(true)
-    this._updateProgress()
+
+    const patch = {}
+    if (this.data.offset !== target || this.data.autoTop !== target) {
+      patch.offset = target
+      patch.autoTop = target
+    }
+    if (this.data.freeTop !== target) patch.freeTop = target
+    if (this.data.finished) patch.finished = false
+    this._mergeProgress(patch, target, o.drag)
+
+    if (Object.keys(patch).length) this.setData(patch)
+
+    // 遥控机在拖的时候也要看到画面跟着动（内部节流，不会每 move 都发）
+    this._pushRemoteState()
+  },
+
+  /**
+   * 把「位置 → 进度 / 焦点行」并进同一个 patch，省掉一次 setData。
+   * 拖 1px 也发一次进度是纯浪费，只有整数百分比变化才写。
+   */
+  _mergeProgress(patch, top, isDrag) {
+    const total = this.data.totalScroll
+    const p = total > 0 ? Math.max(0, Math.min(1, top / total)) : 0
+    const val = Math.round(p * 100)
+    if (val !== this.data.progressValue) {
+      patch.progress = p
+      patch.progressValue = val
+      patch.progressText = val + '%'
+      this._lastPct = val
+    }
+    // 焦点行拖拽中刻意不重算：focusIndex 一变，模板里那两个 tp-dim 条件
+    // 会让几十上百行重算 class → 整页 reflow，而且正好发生在手指滑动时。
+    // 松手后 _refreshFocus 补一次，视觉上只差一次落定。
+    if (this.data.focus && !isDrag) {
+      const fi = this._focusIndexOf(top)
+      if (fi !== this.data.focusIndex) patch.focusIndex = fi
+    }
+    return patch
+  },
+
+  /** 松手后补一次焦点行（拖拽中跳过了，见 _mergeProgress） */
+  _refreshFocus() {
+    if (!this.data.focus) return
+    const top = this.engine ? this.engine.current : this.data.autoTop
+    const fi = this._focusIndexOf(top)
+    if (fi !== this.data.focusIndex) this.setData({ focusIndex: fi })
   },
 
   /**
@@ -1120,7 +1474,7 @@ Page({
     const top = e && e.detail && e.detail.scrollTop
     if (typeof top !== 'number') return
     this._freeTop = top
-    if (this.engine) this.engine.syncTo(top)
+    if (this.engine) this.engine.syncTo(top, { silent: true })
     this.setData({ autoTop: top, offset: top })
     this._updateProgress()
     this._savePositionThrottled()
@@ -1138,19 +1492,7 @@ Page({
   },
 
   _paintProgress(top) {
-    const total = this.data.totalScroll
-    const p = total > 0 ? Math.max(0, Math.min(1, top / total)) : 0
-    const val = Math.round(p * 100)
-    const patch = {}
-    if (val !== this.data.progressValue) {
-      patch.progress = p
-      patch.progressValue = val
-      patch.progressText = val + '%'
-    }
-    if (this.data.focus) {
-      const fi = this._focusIndexOf(top)
-      if (fi !== this.data.focusIndex) patch.focusIndex = fi
-    }
+    const patch = this._mergeProgress({}, top, false)
     if (Object.keys(patch).length) this.setData(patch)
   },
 
@@ -1171,13 +1513,42 @@ Page({
    * 点击 / 手势
    * ==================================================================== */
 
-  /** 单击屏幕 = 播放 / 暂停（浅纸一致，即时响应） */
+  /**
+   * 单击 = 显示/隐藏控制栏；双击 = 播放/暂停。
+   *
+   * 为什么不直接「单击暂停」：
+   *   提词时手指在屏幕上划一下、擦一下都算点，误停一次要重新对齐位置；
+   *   双击等于让用户「明确说要停」。
+   *
+   * 单击零延迟响应：第一下立刻切控制栏，如果 300ms 内来了第二下，
+   * 就把控制栏恢复原状再切播放 —— 用户看不到闪烁，也不用等 300ms 才出菜单。
+   */
   onTapScreen() {
     if (this.data.showMenu) {
       this.onCloseMenu()
       return
     }
-    this.onTapPlay()
+    // 拖过就别当点击（微信多数机型已经不会派发 tap，这里再挡一层）
+    if (this._dragged) return
+
+    const now = Date.now()
+    if (this._lastTapAt && now - this._lastTapAt < DOUBLE_TAP_MS) {
+      this._lastTapAt = 0
+      // 撤销第一下对控制栏的切换，然后切播放
+      this.setData({ chromeOff: this._chromeBeforeTap })
+      this.onTapPlay()
+      if (typeof wx.vibrateShort === 'function') {
+        try {
+          wx.vibrateShort({ type: 'light' })
+        } catch (e) {
+          /* 部分机型不支持，忽略 */
+        }
+      }
+      return
+    }
+    this._lastTapAt = now
+    this._chromeBeforeTap = this.data.chromeOff
+    this.setData({ chromeOff: !this.data.chromeOff })
   },
 
   onTapPlay() {
@@ -1188,6 +1559,7 @@ Page({
       this._play()
     }
     this._savePosition()
+    this._pushRemoteState(true)
   },
 
   onTapRestart() {
@@ -1201,7 +1573,13 @@ Page({
   /* ── 手势翻页：按下暂停、拖动调位、松手续播 ── */
   onTouchStart(e) {
     this._touchWasPlaying = this.data.status === 'playing'
-    if (this._touchWasPlaying) this._pause(true)
+    /*
+     * 按下**不再**立刻暂停。
+     *
+     * 老实现按下就 `_pause(true)`，紧接着 tap 又 `_play()`——
+     * 结果是「播放中点一下完全没反应」，单击暂停一直是坏的（2026-11-23 探针证实）。
+     * 现在只有手指真的移动超过 6px 才暂停，轻点不再打断播放。
+     */
     this._touching = true
     this._dragged = false
     this._touchStartY = e.touches && e.touches[0] ? e.touches[0].clientY : 0
@@ -1212,13 +1590,20 @@ Page({
     if (!this._touching) return
     const y = e.touches && e.touches[0] ? e.touches[0].clientY : this._touchStartY
     const dy = y - this._touchStartY
-    if (Math.abs(dy) > 6) this._dragged = true
-    this._seekPx(this._touchStartOffset - dy)
+    if (Math.abs(dy) > 6) {
+      if (!this._dragged) {
+        // 第一次越过阈值：这时候才停表（拖动定位期间不该继续滚）
+        if (this._touchWasPlaying) this._pause(true)
+        this._dragged = true
+      }
+    }
+    this._seekPx(this._touchStartOffset - dy, { drag: true })
   },
 
   onTouchEnd() {
     if (!this._touching) return
     this._touching = false
+    this._refreshFocus()
     // 只有「本来在播 + 确实拖动过」才续播；轻点不唤醒，避免误触
     if (this._touchWasPlaying && this._dragged) this._play()
     this._touchWasPlaying = false
@@ -1242,16 +1627,15 @@ Page({
     if (!this._seeking) return
     const y = e.touches && e.touches[0] ? e.touches[0].clientY : 0
     const ratio = this.winHeight > 0 ? Math.max(0, Math.min(1, y / this.winHeight)) : 0
-    const px = Math.round(ratio * this.data.totalScroll)
-    if (this.engine) this.engine.syncTo(px)
-    this.setData({ autoTop: px, offset: px })
-    this._paintProgress(px)
+    // 走统一落位出口：一次 setData 同时更新播放位置与进度条
+    // （以前是 setData 位置 + _paintProgress 再 setData 一次，每帧两次往返）
+    this._seekPx(Math.round(ratio * this.data.totalScroll), { drag: true })
   },
 
   onProgressTouchEnd() {
     if (!this._seeking) return
     this._seeking = false
-    this._updateVisible(true)
+    this._refreshFocus()
     if (this._resumeAfterSeek) this._play()
     this._resumeAfterSeek = false
     this._savePosition()
@@ -1264,7 +1648,7 @@ Page({
   onOpenMenu() {
     this._wasPlayingBeforeMenu = this.data.status === 'playing'
     if (this._wasPlayingBeforeMenu) this._pause(true)
-    this.setData({ showMenu: true, showControls: true, menuHeight: this.winHeight * 0.84 })
+    this.setData({ showMenu: true, showControls: true, chromeOff: false, menuHeight: this.winHeight * 0.84 })
     // 每次开菜单都重新量：上一次可能滚过菜单、或换过横竖屏，旧坐标一定不准
     this._sliderRects = {}
     this._cacheSliderRects()
@@ -1374,29 +1758,51 @@ Page({
    * 之前「ratio 换算」和「值校验」分散在 _applySliderRatio 与各 handler 里，
    * 加一条相对拖动就要复制一遍区间常量 —— 迟早写歪，所以收成一张表。
    */
-  _sliderSpec(id) {
-    const s = this.data.settings || {}
+  _sliderSpec(id, settingsOverride) {
+    const s = settingsOverride || this.data.settings || {}
     switch (id) {
       case 'vs-speed':
+        // steps：拖动时按档位走（见 timeline.SPEED_STEPS）。
+        // 连续对数的老问题 —— 1200 附近 1px ≈ 55 字/分，手指一抖就过去几十，
+        // 「调到 200」永远只能调到 197 或 213。档位化后拖到哪档就是哪档。
         return s.speedUnit === 'px'
-          ? { key: 'speed', min: timeline.LEGACY_SPEED_MIN, max: timeline.LEGACY_SPEED_MAX, step: 0.1, mode: 'quick' }
+          ? {
+              key: 'speed',
+              min: timeline.LEGACY_SPEED_MIN,
+              max: timeline.LEGACY_SPEED_MAX,
+              step: 0.1,
+              mode: 'quick',
+              // 像素标尺必须用自己那张表（0–125），不能借 CPM 的（20–1500）：
+              // 借用会让拇指停在 35%、并且调不出 20 以下，见 timeline.LEGACY_SPEED_STEPS
+              steps: timeline.LEGACY_SPEED_STEPS
+            }
           : {
               key: 'speedCpm',
               min: timeline.CPM_MIN,
               max: timeline.CPM_MAX,
               step: timeline.CPM_STEP,
               mode: 'quick',
-              // 对数刻度：滑块行程按「倍数」分配，而不是按绝对差值
-              log: true
+              log: true,
+              steps: timeline.SPEED_STEPS
             }
       case 'vs-fontSize':
-        return { key: 'fontSize', min: settingsEngine.FONT_SIZE_MIN, max: settingsEngine.FONT_SIZE_MAX, step: 1, mode: 'layout' }
+        // steps：字号范围 11–150 太宽，线性拖动 1.2px 就跳 1 号，停不住。见 settings.FONT_STEPS
+        return {
+          key: 'fontSize',
+          min: settingsEngine.FONT_SIZE_MIN,
+          max: settingsEngine.FONT_SIZE_MAX,
+          step: 1,
+          mode: 'layout',
+          steps: settingsEngine.FONT_STEPS
+        }
       case 'vs-lineHeight':
         return { key: 'lineHeight', min: settingsEngine.LINE_HEIGHT_MIN, max: settingsEngine.LINE_HEIGHT_MAX, step: 0.1, mode: 'layout' }
       case 'vs-letterSpacing':
         return { key: 'letterSpacing', min: settingsEngine.LETTER_SPACING_MIN, max: settingsEngine.LETTER_SPACING_MAX, step: 1, mode: 'layout' }
       case 'vs-cuePosition':
-        return { key: 'cuePosition', min: settingsEngine.CUE_MIN, max: settingsEngine.CUE_MAX, step: 1, mode: 'quick' }
+        // 0–90 若按 1% 走是 91 档，75px 上 0.8px 一档 —— 拖不动。5% 一档（19 档）够用，
+        // 参考线本来就只是个视觉锚点，不需要精确到 1%。
+        return { key: 'cuePosition', min: settingsEngine.CUE_MIN, max: settingsEngine.CUE_MAX, step: 5, mode: 'quick' }
       case 'hs-contentWidth':
         return { key: 'contentWidth', min: settingsEngine.CONTENT_WIDTH_MIN, max: settingsEngine.CONTENT_WIDTH_MAX, step: 1, mode: 'layout' }
       case 'hs-countdown':
@@ -1456,6 +1862,16 @@ Page({
    *   ② 起点只做一次「点哪到哪」，之后全程走相对位移，**不依赖任何几何测量**；
    *   ③ 异步补量只更新灵敏度（travel），不再拿已经失效的事件对象重算位置。
    */
+  /**
+   * 按下：只记起点，**不改值**。
+   *
+   * 这里删掉了「点哪到哪」的绝对定位。它在别的产品里是对的，
+   * 在这个 60×132 的格子里只有一个后果：手指一落就先把值改掉一大截，
+   * 用户本想微调，却先被甩到别处 —— 这正是「不精准」最直接的来源。
+   * 轨道就 75px，省下的那点拖动距离几乎为零，不值得拿误触换。
+   *
+   * 现在：按下不动，移动才变，拇指与手指严格 1:1。
+   */
   onVSliderStart(e) {
     const id = this._sliderIdOf(e)
     if (!id) return
@@ -1464,89 +1880,188 @@ Page({
     this._activeSlider = id
 
     const cur = Number(this.data.settings[spec.key])
+    const base = isFinite(cur) ? cur : spec.min
     const y0 = this._touchY(e)
     const cached = this._sliderRects[id]
-    const travel = this._rectUsableV(cached) ? cached.height : 0
+    const idx = this._indexOfValue(spec, base)
     this._vDrag = {
       id: id,
+      spec: spec,
       y0: y0,
-      value0: isFinite(cur) ? cur : spec.min,
-      travel: travel,
-      placed: false
+      ySmooth: y0,
+      // travel 取 .tp-vtrack 的实测高度 —— 与拇指走的轨道是同一个盒子，
+      // 所以手指走 1px、拇指就走 1px。以前取命中的 94px、拇指走 46px，差 2 倍。
+      travel: this._rectUsableV(cached) ? cached.height : 0,
+      idx0: idx,
+      appliedIdx: idx,
+      past: false,
+      moved: false
     }
+    if (this.data.draggingSlider !== id) this.setData({ draggingSlider: id })
 
-    // 点哪到哪：只在按下这一刻用一次绝对坐标。
-    // ⚠️ 必须限定「按在轨道范围内」—— 事件现在挂在整格上，格子下部还有标签区，
-    // 按在轨道外时如果也做绝对定位，一点就掉到最慢（或跳到最快）。
-    // 轨道外只记起点，交给后面的相对位移。
-    const inTrack =
-      cached && typeof y0 === 'number' && typeof cached.top === 'number' &&
-      typeof cached.bottom === 'number' && y0 >= cached.top - 8 && y0 <= cached.bottom + 8
-    if (this._rectUsableV(cached) && inTrack) {
-      this._applyVSliderAtY(id, cached, y0)
-      // 绝对定位后把起点同步成「刚落到的新值」，否则相对位移会从旧值算起，一拖就跳
-      const now = Number(this.data.settings[spec.key])
-      this._vDrag.value0 = isFinite(now) ? now : this._vDrag.value0
-      this._vDrag.y0 = y0
-      this._vDrag.placed = true
+    // 几何可能因面板滚动而失效：没缓存就现量一次（下一帧补 travel）
+    if (!(this._vDrag.travel > 20)) {
+      const token = (this._sliderToken = (this._sliderToken || 0) + 1)
+      this._querySlider(id, (fresh) => {
+        if (!fresh || token !== this._sliderToken) return
+        const d = this._vDrag
+        if (!d || d.id !== id) return
+        if (!(d.travel > 20)) d.travel = fresh.height
+      })
     }
-
-    const token = (this._sliderToken = (this._sliderToken || 0) + 1)
-    this._querySlider(id, (fresh) => {
-      if (!fresh || token !== this._sliderToken) return
-      if (!this._rectUsableV(fresh)) return
-      this._sliderRects[id] = fresh
-      const d = this._vDrag
-      if (!d || d.id !== id) return
-      if (!(d.travel > 20)) d.travel = fresh.height
-      // 缓存原本是空的（首帧 / 刚打开菜单）→ 这一刻才第一次拿到几何：
-      // 用**记下来的 y0** 补做一次绝对定位。不能再用事件对象 e ——
-      // selectorQuery 的回调是下一帧执行，那时 e.touches 已经空了。
-      const fy = d.y0
-      const fBottom = typeof fresh.bottom === 'number' ? fresh.bottom : fresh.top + fresh.height
-      const fIn = typeof fy === 'number' && fy >= fresh.top - 8 && fy <= fBottom + 8
-      if (!d.placed && fIn) {
-        this._applyVSliderAtY(id, fresh, fy)
-        const now = Number(this.data.settings[spec.key])
-        d.value0 = isFinite(now) ? now : d.value0
-        d.placed = true
-      }
-    })
   },
 
+  /**
+   * 拖动：相对位移 + 死区 + 平滑 + 滞回。四样东西各治一种「不准」：
+   *
+   *   死区 3px      —— 手指按下第一下的抖动不改值（一档才 3.6px，抖一下就一档）
+   *   平滑 α=0.6    —— 触摸坐标有 ±1px 噪声，平滑掉，别在档位边界反复横跳
+   *   滞回 0.12 档  —— 落到某档后要再走 0.62 档才换档，边界不抖
+   *   相对位移      —— 拇指与手指 1:1，眼睛盯拇指就是准的
+   *
+   * 越界用 clamp 兜住，拖到顶/底不会「走丢」，回拖也不会滞后。
+   */
   onVSliderMove(e) {
     const id = this._activeSlider || this._sliderIdOf(e)
     if (!id) return
     const d = this._vDrag
+    if (!d || d.id !== id) return
     const y = this._touchY(e)
-    if (d && d.id === id && typeof d.y0 === 'number' && typeof y === 'number') {
-      // 主路径：纯相对位移。与菜单滚到哪、几何准不准全都无关。
-      const spec = this._sliderSpec(id)
-      if (!spec) return
-      const rectH = this._sliderRects[id] && this._sliderRects[id].height
-      const travel = d.travel > 20 ? d.travel : rectH > 20 ? rectH : 46
-      const dy = (y - d.y0) / travel
-      if (spec.log) {
-        // 对数刻度：手指位移换算成「比例行程」，而不是「绝对差值」。
-        // 否则在 20–1200 的区间里，轻轻一拖就从 200 冲到 700，快段根本没法微调。
-        this._applySliderValue(id, timeline.cpmFromRatio(timeline.cpmRatio(d.value0) - dy))
-      } else {
-        this._applySliderValue(id, d.value0 - dy * (spec.max - spec.min))
-      }
-      return
+    if (typeof y !== 'number' || !isFinite(y)) return
+    d.yLast = y
+    this._dragTo(d, y, false)
+  },
+
+  /**
+   * 拖动核心：相对位移 + 死区 + 平滑 + 滞回。
+   *
+   *   死区 3px    —— 按下第一下的抖动不改值（一档才 3.3px，抖一下就一档）
+   *   平滑        —— 小位移按 0.6 跟手，滤掉触摸坐标的 ±1px 噪声；
+   *                  大位移（>8px/帧）直接跟手，否则快速一拖只走到 60%，
+   *                  就会出现「明明拖到底了，值还没到底」。
+   *   滞回 0.62 档 —— 落到某档后要再走 0.62 档才换档，边界上不来回横跳
+   *   松手精落    —— isFinal 时用原始坐标算一次并跳过滞回，
+   *                  保证「手停在哪，值就在哪」，不吃平滑的滞后
+   */
+  _dragTo(d, y, isFinal) {
+    const spec = d && d.spec
+    if (!spec) return false
+    const travel = d.travel > 20 ? d.travel : 66
+    if (isFinal) {
+      d.ySmooth = y
+    } else {
+      const gap = y - d.ySmooth
+      d.ySmooth = Math.abs(gap) > 8 ? y : d.ySmooth + gap * 0.6
     }
-    // 兜底（touchstart 丢了）：退回绝对定位
-    const rect = this._sliderRects[id]
-    if (this._rectUsableV(rect)) this._applyVSliderAt(id, rect, e)
+    const dy = d.ySmooth - d.y0
+    const DEAD = 3
+    if (!d.past) {
+      if (Math.abs(dy) < DEAD) return false
+      d.past = true
+    }
+    // 死区只用来「延后起步」，不从行程里扣。
+    // 若扣掉，走满轨道只能走到 (travel-3)/travel，永远差 3px 到不了端点。
+    const n = this._indexCount(spec)
+    const raw = d.idx0 - (dy / travel) * (n - 1)
+    const floatIdx = Math.max(0, Math.min(n - 1, raw))
+    const idx = Math.round(floatIdx)
+    if (idx === d.appliedIdx) return false
+    if (!isFinal) {
+      const need = d.appliedIdx + (idx > d.appliedIdx ? 0.62 : -0.62)
+      if ((idx > d.appliedIdx && floatIdx < need) || (idx < d.appliedIdx && floatIdx > need)) return false
+    }
+    d.appliedIdx = idx
+    d.moved = true
+    this._bumpTick()
+    this._applySliderLive(d.id, this._valueOfIndex(spec, idx))
+    return true
   },
 
   onVSliderEnd() {
     const id = this._activeSlider
+    const d = this._vDrag
+    // 用最后那个原始坐标再算一次（跳过滞回与平滑）：
+    // 手停在哪、值就落在哪，不会因为平滑滞后停在上一档。
+    if (d && typeof d.yLast === 'number') {
+      d.id = id || d.id
+      this._dragTo(d, d.yLast, true)
+    }
     this._activeSlider = ''
     this._vDrag = null
+    if (this.data.draggingSlider) this.setData({ draggingSlider: '' })
+    // 拖动期间只改视图不落盘（见 _applySliderLive）；收手提交一次：
+    // 落盘 + 完整视图 + 排版重算/引擎重配，全在这里做，一次就够。
+    if (d && d.spec && d.moved) {
+      const v = Number(this.data.settings[d.spec.key])
+      if (isFinite(v) && this._setSetting) {
+        const patch = {}
+        patch[d.spec.key] = v
+        this._setSetting(patch, d.spec.mode)
+      }
+    }
     // 收手时按当前真实位置重测一次，下次抬手就是准的
     if (id) this._querySlider(id)
     this._saveSettingsNow()
+  },
+
+  /* ── 步进：一格一档 ──
+   * 滑块解决「大概多少」，步进解决「就是这个数」。
+   * 这是精度问题的正解：滑块越短越难停准，但按钮永远只走一档。
+   */
+
+  /** 点一下 −/+：走一档 */
+  onSliderStep(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    this._stepSlider(ds.slider, Number(ds.dir) || 0)
+  },
+
+  /** 长按 −/+：先走一档，然后每 110ms 走一档（跨大区间不用点十几下） */
+  onSliderStepHold(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const id = ds.slider
+    const dir = Number(ds.dir) || 0
+    if (!id || !dir) return
+    this._stepSlider(id, dir)
+    this._stepHoldEnd()
+    // 350ms 后开始连发，和系统长按的节奏一致
+    const hold = setTimeout(() => {
+      if (this._stepHoldTimer) clearInterval(this._stepHoldTimer)
+      this._stepHoldTimer = setInterval(() => this._stepSlider(id, dir), 110)
+    }, 120)
+    this._stepHoldStart = hold
+  },
+
+  onSliderStepEnd() {
+    this._stepHoldEnd()
+  },
+
+  _stepHoldEnd() {
+    if (this._stepHoldStart) {
+      clearTimeout(this._stepHoldStart)
+      this._stepHoldStart = null
+    }
+    if (this._stepHoldTimer) {
+      clearInterval(this._stepHoldTimer)
+      this._stepHoldTimer = null
+    }
+  },
+
+  _stepSlider(id, dir) {
+    if (!id || !dir) return
+    const spec = this._sliderSpec(id)
+    if (!spec) return
+    const cur = Number(this.data.settings[spec.key])
+    if (!isFinite(cur)) return
+    const n = this._indexCount(spec)
+    const i = this._indexOfValue(spec, cur)
+    const next = Math.max(0, Math.min(n - 1, i + (dir > 0 ? 1 : -1)))
+    if (next === i) return
+    this._bumpTick()
+    const v = this._valueOfIndex(spec, next)
+    // 步进是明确的一次操作：直接落盘 + 重排，不走拖动那套轻量路径
+    const patch = {}
+    patch[spec.key] = v
+    this._setSetting(patch, spec.mode)
   },
 
   _applyVSliderAt(id, rect, e) {
@@ -1627,20 +2142,74 @@ Page({
     this._applySliderRatio(id, ratio)
   },
 
-  /** ratio（0–1）→ 真实值。点击定位与「点哪到哪」都走这里 */
+  /** ratio（0–1）→ 真实值。横向滑块的点击定位走这里 */
   _applySliderRatio(id, ratio) {
     const spec = this._sliderSpec(id)
     if (!spec) return
     const r = Math.max(0, Math.min(1, Number(ratio) || 0))
-    // 对数刻度（速度）：ratio 直接映射成「倍数行程」
-    if (spec.log) this._applySliderValue(id, timeline.cpmFromRatio(r))
-    else this._applySliderValue(id, spec.min + r * (spec.max - spec.min))
+    const n = this._indexCount(spec)
+    // 统一按索引落位：档位表与连续量共用一套，拇指位置才和值同步
+    this._applySliderValue(id, this._valueOfIndex(spec, Math.round(r * (n - 1))))
   },
 
   /**
    * 真实值写入（唯一出口）。
    * 相对拖动直接给值，所以速度不依赖任何几何测量 —— 只要手指动了就一定有变化。
    */
+  /**
+   * 拖动中的轻量写：只 setData 真正变了的字段，不落盘、不重排版。
+   *
+   * 改之前每一帧都走 _setSetting：setData 五十多个字段 +
+   * settingsEngine.patch 里的 wx.setStorageSync（同步写盘）+ layout 模式重测全文高度。
+   * 真机上 60Hz 跑这套，JS 线程被写盘堵住，触摸事件排队、拇指落后手指再一次性追上 ——
+   * 这就是「拖起来一跳一跳」的真身，测试里永远复现不出来（mock 的写盘是空操作）。
+   * 现在拖动只改视图，收手时由 onVSliderEnd 提交一次。
+   */
+  _applySliderLive(id, value) {
+    const spec = this._sliderSpec(id)
+    if (!spec) return
+    const v = this._clampSliderValue(spec, value)
+    if (v === null) return
+    const s = this.data.settings || {}
+    const key = spec.key
+    const cur = Number(s[key])
+    if (isFinite(cur) && Math.abs(cur - v) < 1e-6) return
+    // 先在本地认下来：后面的 pct / 引擎换算都读 data.settings
+    s[key] = v
+    const patch = { settings: s }
+
+    if (key === 'speedCpm' || key === 'speed') {
+      patch.speed = s.speedUnit === 'px' ? s.speed : s.speedCpm
+      patch.speedText = settingsEngine.speedLabel(s)
+      patch.pctSpeed = this._pctOfIndex(spec, v)
+      // 速度直接推引擎：不 setData、不落盘，一帧就完，用户能立刻听到/看到变化
+      const ms = this._msPerPx()
+      if (this.engine && ms > 0) this.engine.setSpeed(1000 / ms)
+    } else if (key === 'fontSize') {
+      patch.fontSizePx = v
+      patch.pctFontSize = this._pctOfIndex(spec, v)
+      this._scheduleLayout()
+    } else if (key === 'lineHeight') {
+      patch.lineHeightPx = settingsEngine.lineHeightPxOf(s)
+      patch.pctLineHeight = this._pctOfIndex(spec, v)
+      this._scheduleLayout()
+    } else if (key === 'letterSpacing') {
+      patch.letterSpacing = v
+      patch.pctLetterSpacing = this._pctOfIndex(spec, v)
+      this._scheduleLayout()
+    } else if (key === 'contentWidth') {
+      patch.contentWidth = v
+      patch.marginHorizontal = Math.round(((100 - v) / 100) * this.winWidth / 2)
+      patch.pctWidth = this._pctOfIndex(spec, v)
+      this._scheduleLayout()
+    } else if (key === 'cuePosition') {
+      patch.pctCue = this._pctOfIndex(spec, v)
+    } else if (key === 'countdown') {
+      patch.pctCountdown = this._pctOfIndex(spec, v)
+    }
+    this.setData(patch)
+  },
+
   _applySliderValue(id, value) {
     const spec = this._sliderSpec(id)
     if (!spec) return
@@ -1656,6 +2225,113 @@ Page({
     if (spec.key === 'speedCpm' || spec.key === 'speed') {
       const ms = this._msPerPx()
       if (this.engine && ms > 0) this.engine.setSpeed(1000 / ms)
+    }
+  },
+
+  /* ───────── 滑块坐标：统一走「第几档」 ─────────
+   *
+   * 一条滑块有三个坐标系：手指的 px、值的区间、拇指在轨道上的百分比。
+   * 以前这三个各算各的 —— 值按对数、拇指按线性、拖动按 94px 命中区，
+   * 于是「拇指不跟手」「显示的和实际的不一致」全来了。
+   * 现在统一成「索引」：先算出第几档，值、拇指位置、拖动比例都从索引反推。
+   */
+
+  /** 档位数：给了档位表就是表长，否则按 min/max/step 推 */
+  _indexCount(spec) {
+    if (!spec) return 1
+    if (spec.steps && spec.steps.length) return spec.steps.length
+    const step = spec.step > 0 ? spec.step : 1
+    return Math.max(1, Math.round((spec.max - spec.min) / step) + 1)
+  },
+
+  /** 值 → 索引 */
+  _indexOfValue(spec, value) {
+    if (!spec) return 0
+    const v = Number(value)
+    if (spec.steps && spec.steps.length) {
+      return this._stepsIndexNear(spec.steps, isFinite(v) ? v : spec.min)
+    }
+    const step = spec.step > 0 ? spec.step : 1
+    if (!isFinite(v)) return 0
+    const i = Math.round((v - spec.min) / step)
+    return Math.max(0, Math.min(this._indexCount(spec) - 1, i))
+  },
+
+  /** 索引 → 值 */
+  _valueOfIndex(spec, idx) {
+    if (!spec) return 0
+    const n = this._indexCount(spec)
+    const i = Math.max(0, Math.min(n - 1, Math.round(Number(idx) || 0)))
+    if (spec.steps && spec.steps.length) return spec.steps[i]
+    const step = spec.step > 0 ? spec.step : 1
+    return Math.round((spec.min + i * step) * 1000) / 1000
+  },
+
+  /** 值 → 拇指百分比（0–100）。拇指位置与拖动手感必须同源 */
+  _pctOfIndex(spec, value) {
+    const n = this._indexCount(spec)
+    if (n < 2) return 0
+    const i = this._indexOfValue(spec, value)
+    return Math.round((i / (n - 1)) * 1000) / 10
+  },
+
+  /** key → spec。pct 与步进都按 key 找，避免每处再写一遍 min/max */
+  _specOfKey(key, settingsOverride) {
+    const idOf = {
+      speed: 'vs-speed',
+      fontSize: 'vs-fontSize',
+      lineHeight: 'vs-lineHeight',
+      letterSpacing: 'vs-letterSpacing',
+      cuePosition: 'vs-cuePosition',
+      contentWidth: 'hs-contentWidth',
+      countdown: 'hs-countdown'
+    }
+    return idOf[key] ? this._sliderSpec(idOf[key], settingsOverride) : null
+  },
+
+  /** 唯一出口：任何 pct* 字段都必须由它算，否则拇指和拖动会二次分裂 */
+  _pctOfKey(key, settingsOverride) {
+    const s = settingsOverride || this.data.settings || {}
+    const spec = this._specOfKey(key, s)
+    if (!spec) return 0
+    const v = key === 'speed' ? (s.speedUnit === 'px' ? s.speed : s.speedCpm) : s[key]
+    return this._pctOfIndex(spec, v)
+  },
+
+  /** 在档位表里找离 v 最近的一档，返回索引（21 档线性扫，成本可忽略） */
+  _stepsIndexNear(steps, v) {
+    const n = steps.length
+    if (!n) return 0
+    const x = Number(v)
+    if (!isFinite(x)) return 0
+    let best = 0
+    let bestD = Infinity
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(steps[i] - x)
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    }
+    return best
+  },
+
+  /**
+   * 跨档轻震一下。
+   * 滑块本身只有几 px 一档，光看数字很难判断「到底走没走一格」；
+   * 给一次触觉，手指就知道自己挪到位了 —— 这是提升「准」的感知最便宜的手段。
+   * 32ms 内合并，避免快速划过时连震。
+   */
+  _bumpTick() {
+    const now = Date.now()
+    if (this._lastBumpAt && now - this._lastBumpAt < 52) return
+    this._lastBumpAt = now
+    if (typeof wx.vibrateShort === 'function') {
+      try {
+        wx.vibrateShort({ type: 'light', fail() {} })
+      } catch (e) {
+        /* 部分机型/系统关闭震动会抛错，不影响调值 */
+      }
     }
   },
 
@@ -1692,13 +2368,15 @@ Page({
       textColor: next.textColor,
       showCue: next.showCue !== false,
       cuePosition: next.cuePosition,
-      pctSpeed: this._pctOfSpeed(next),
-      pctFontSize: pct(next.fontSize, settingsEngine.FONT_SIZE_MIN, settingsEngine.FONT_SIZE_MAX),
-      pctLineHeight: pct(next.lineHeight, settingsEngine.LINE_HEIGHT_MIN, settingsEngine.LINE_HEIGHT_MAX),
-      pctLetterSpacing: pct(next.letterSpacing, settingsEngine.LETTER_SPACING_MIN, settingsEngine.LETTER_SPACING_MAX),
-      pctCue: pct(next.cuePosition, settingsEngine.CUE_MIN, settingsEngine.CUE_MAX),
-      pctWidth: pct(next.contentWidth, settingsEngine.CONTENT_WIDTH_MIN, settingsEngine.CONTENT_WIDTH_MAX),
-      pctCountdown: pct(next.countdown, 0, settingsEngine.COUNTDOWN_MAX),
+      // 全部走 _pctOfKey：以前这里 pctFontSize 用线性、拖动用档位，
+      // 两个公式各算一遍，拇指画在 A 处而值在 B 档 —— 这就是「看得见的不准」。
+      pctSpeed: this._pctOfKey('speed', next),
+      pctFontSize: this._pctOfKey('fontSize', next),
+      pctLineHeight: this._pctOfKey('lineHeight', next),
+      pctLetterSpacing: this._pctOfKey('letterSpacing', next),
+      pctCue: this._pctOfKey('cuePosition', next),
+      pctWidth: this._pctOfKey('contentWidth', next),
+      pctCountdown: this._pctOfKey('countdown', next),
       speedText: settingsEngine.speedLabel(next),
       speedUnitText: settingsEngine.speedUnitLabel(next),
       speed: next.speedUnit === 'px' ? next.speed : next.speedCpm,
@@ -1970,6 +2648,12 @@ Page({
 
   _startVoice() {
     if (!this.voice) return
+    // 先把当前档位下发：默认值等于老行为，用户调过就按他的来
+    const sens = { high: 1.6, mid: 2.5, low: 4.0 }[this.data.settings.voiceSens || 'mid'] || 2.5
+    this.voice.setOptions({
+      sensFactor: sens,
+      silenceStopMs: this.data.settings.voiceSilenceMs || 800
+    })
     const started = this.voice.start({
       onVoice: () => {
         // 检测到声音就开播（匀速逐帧），静音就停
@@ -2090,6 +2774,29 @@ Page({
   },
 
   _applyRoleFilter() {
+    /*
+     * 视角存回台本：下次进来还是这个视角（2026-11-30）。
+     *
+     * 两个前提缺一不可：
+     *   ① 只在真的变了才写盘 —— store.save 是同步写，滚帧里不该碰它；
+     *   ② **smartOff 开着时不写**。智能总闸会把 roleFilter 强制置 null，
+     *      那不是用户改的视角，写回去等于悄悄把筛选清空 ——
+     *      关掉总闸后会发现"我的角色过滤没了"（round27 抓到的正是这个）。
+     */
+    const legacyNow = prefsEngine.load()
+    if (this.script && !legacyNow.smartOff) {
+      const arr = this.roleFilter ? Array.from(this.roleFilter) : []
+      const prev = Array.isArray(this.script.roleDisplay) ? this.script.roleDisplay : []
+      const same = prev.length === arr.length && prev.every((x, i) => x === arr[i])
+      if (!same) {
+        this.script.roleDisplay = arr
+        try {
+          store.save(this.script)
+        } catch (e) {
+          /* 存储满等异常不影响正在进行的提词 */
+        }
+      }
+    }
     const legacy = prefsEngine.load()
     if (legacy.smartOff) this.roleFilter = null
     this.displayLines = roleEngine.filterLinesByRole(this.allLines, this.roleFilter)
@@ -2109,6 +2816,162 @@ Page({
     this._configureEngine()
     this._updateVisible(true)
     this._measureContent(false)
+    this._syncRehearsalView()
+  },
+
+  /* ======================================================================
+   * 排练：角色视角 / 遮挡背词 / 单句大字卡（2026-11-30）
+   * ------------------------------------------------------------------
+   * 这一组都只改「显示」，不动数据：台本一个字都不删，随时可以切回全部。
+   * ==================================================================== */
+
+  /** 排练区的视图字段（纯计算，不 setData —— 便于合进主 patch 少渲染一次） */
+  _rehearsalPatch() {
+    const set = this.roleFilter
+    const names = set ? Array.from(set) : []
+    const list = (this.allRoles || []).map((r) => ({
+      name: r.name,
+      color: roleEngine.colorOf(this.allRoles, r.name) || 'rgba(128,128,128,0.8)',
+      on: !set || names.indexOf(r.name) >= 0
+    }))
+    const st = this.data.settings || {}
+    const myRole = st.myRole || ''
+    const lv = st.concealLevel || 0
+    return {
+      rolePickList: list,
+      roleFilterCount: set ? names.length : 0,
+      // 面板收起时格子上显示的摘要：全部 / 2人
+      roleFilterText: set ? (names.length ? names.length + '人' : '无') : '全部',
+      myRole: myRole,
+      myRoleLabel: myRole || '未选',
+      concealLevel: lv,
+      concealLabel: ['关', '首字', '全隐'][lv] || '关'
+    }
+  },
+
+  /** 把筛选与遮挡状态同步成模板可直接用的文案与 chip 列表 */
+  _syncRehearsalView() {
+    this.setData(this._rehearsalPatch())
+  },
+
+  onOpenRoleFilter() {
+    this._syncRehearsalView()
+    this.setData({ rolePickOpen: true })
+  },
+
+  onCloseRoleFilter() {
+    this.setData({ rolePickOpen: false })
+  },
+
+  /** 点一个角色 chip：加入/移出视角。移空即恢复「全部」 */
+  onToggleRolePick(e) {
+    const name = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.name) || ''
+    if (!name) return
+    const cur = this.roleFilter ? new Set(this.roleFilter) : new Set((this.allRoles || []).map((r) => r.name))
+    if (cur.has(name)) cur.delete(name)
+    else cur.add(name)
+    // 空选 = 全显：与其让屏幕一片空白，不如回到「全部」，语义也更顺
+    this.onSetRoleFilter(cur.size === 0 || cur.size === (this.allRoles || []).length ? null : Array.from(cur))
+  },
+
+  onClearRoleFilter() {
+    this.onSetRoleFilter(null)
+  },
+
+  /** 选「我演谁」：只遮这个角色的台词 */
+  onSetMyRole() {
+    const roles = (this.allRoles || []).map((r) => r.name).filter(Boolean)
+    if (!roles.length) {
+      util.toast('本篇没识别到角色，先在编辑页确认台词格式')
+      return
+    }
+    const items = ['不遮挡（关闭）'].concat(roles.slice(0, 5))
+    wx.showActionSheet({
+      itemList: items,
+      success: (res) => {
+        const name = res.tapIndex === 0 ? '' : items[res.tapIndex]
+        // 选了人就顺手把遮挡开到「首字」——否则选完没任何变化，像是没生效
+        const next = { myRole: name }
+        if (name && !this.data.settings.concealLevel) next.concealLevel = 1
+        if (!name) next.concealLevel = 0
+        this._setSetting(next, 'layout')
+        this._syncRehearsalView()
+      },
+      fail: () => {}
+    })
+  },
+
+  /** 遮挡档位循环：关 → 首字 → 全隐 */
+  onCycleConceal() {
+    if (!this.data.settings.myRole) {
+      util.toast('先选「我演谁」，再开遮挡')
+      this.onSetMyRole()
+      return
+    }
+    const next = ((this.data.settings.concealLevel || 0) + 1) % 3
+    this._setSetting({ concealLevel: next }, 'layout')
+    this._syncRehearsalView()
+  },
+
+  /* ── 声控可调 ── */
+
+  onCycleVoiceSens() {
+    const order = ['high', 'mid', 'low']
+    const label = { high: '高', mid: '中', low: '低' }
+    const factor = { high: 1.6, mid: 2.5, low: 4.0 }
+    const cur = this.data.settings.voiceSens || 'mid'
+    const next = order[(order.indexOf(cur) + 1) % order.length]
+    this._setSetting({ voiceSens: next }, 'none')
+    this.setData({ voiceSens: next, voiceSensLabel: label[next] })
+    if (this.voice) this.voice.setOptions({ sensFactor: factor[next] })
+    util.toast('灵敏度：' + label[next])
+  },
+
+  onCycleVoiceSilence() {
+    const order = [400, 800, 1500, 2500]
+    const cur = this.data.settings.voiceSilenceMs || 800
+    const next = order[(order.indexOf(cur) + 1) % order.length]
+    this._setSetting({ voiceSilenceMs: next }, 'none')
+    this.setData({ voiceSilenceMs: next, voiceSilenceLabel: (next / 1000).toFixed(1) + 's' })
+    if (this.voice) this.voice.setOptions({ silenceStopMs: next })
+    util.toast('停顿判定：' + (next / 1000).toFixed(1) + ' 秒')
+  },
+
+  /* ── 单句大字卡 ── */
+
+  /**
+   * 长按某一行 → 全屏大字。
+   * 为什么用长按而不是单击：单击已经被「播放/暂停」占着（双击还有另一套），
+   * 抢过来会让最常用的手势失灵。长按是明确、不冲突的动作。
+   */
+  onLongPressLine(e) {
+    const i = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.i)
+    const line = this.allLines && this.allLines[i]
+    if (!line || line.blob) return
+    // 遮挡过的行 body 只剩前两字，原文在 rest 里 —— 大字卡要显示原话
+    const full = String((line.body || '') + (line.rest || ''))
+    if (!full.trim()) return
+    const len = full.length
+    // 按字数分档（不必解方程，档位够用且不会算出 0）
+    let fs = len <= 10 ? 64 : len <= 20 ? 52 : len <= 40 ? 40 : 32
+    fs = Math.round(fs * Math.min(1, (this.winWidth || 375) / 375))
+    this.setData({
+      cardLine: {
+        role: line.rawRole || '',
+        body: full,
+        color: line.color || '#FFFFFF'
+      },
+      cardFontSize: Math.max(22, fs)
+    })
+    if (typeof wx.vibrateShort === 'function') {
+      try {
+        wx.vibrateShort({ type: 'light' })
+      } catch (e) {}
+    }
+  },
+
+  onCloseCard() {
+    if (this.data.cardLine) this.setData({ cardLine: null })
   },
 
   /* ======================================================================

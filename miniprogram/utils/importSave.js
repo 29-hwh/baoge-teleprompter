@@ -53,12 +53,15 @@ function _savePartsAsFolder(parts) {
   const folder = store.createFolder(uniqueFolderName(`${p(now.getMonth() + 1)}-${p(now.getDate())}`))
   let ok = 0
   const failed = []
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
     const content = part.content != null ? String(part.content) : (part.lines || []).join('\n')
     if (!content.trim()) continue
     const title = ((part.title != null ? part.title : part.name) || util.autoName(content)).slice(0, 30)
     const script = store.create(title, content)
     script.folderId = folder.id
+    // 记录导入时的物理顺序（1..N）：多系列集号撞车时，sortByEpisode 靠它保持文档原顺序
+    script.epOrder = i + 1
     const r = store.save(script)
     if (r.ok) {
       ok++

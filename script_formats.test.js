@@ -281,15 +281,17 @@ function longScript(n) {
 
 {
   // 阈值看的是「视觉行」（断行后的 displayLines），不是原稿行数。
-  // 一句 24 字在 375 宽 / 45px 字号下会断成约 4 个视觉行，所以要按视觉行反推。
-  const p1 = run('约 1000 视觉行', longScript(250))
+  // 一句 24 字在 375 宽 / 38px 字号下会断成约 3 个视觉行，所以要按视觉行反推。
+  const p1 = run('约 800 视觉行', longScript(250))
   const visual1 = p1.data.blobMode ? null : p1.data.lines.length
   ok('约 1000 视觉行：不降级（仍逐行渲染、保留角色高亮）',
     p1.data.blobMode === false,
     `原稿 250 行 → 视觉行 ${visual1}，blobMode=${p1.data.blobMode}`)
 
-  const p2 = run('约 1600 视觉行', longScript(400))
-  ok('约 1600 视觉行：已降级', p2.data.blobMode === true, `blobMode=${p2.data.blobMode}`)
+  // 字号 45 → 38 后每行多放两个字，同样 400 行只剩约 1200 视觉行（正好卡在阈值上），
+  // 加到 600 行确保明确越界。
+  const p2 = run('超过上限', longScript(600))
+  ok('视觉行超过 BLOB_LINES：已降级', p2.data.blobMode === true, `blobMode=${p2.data.blobMode}`)
 }
 
 {

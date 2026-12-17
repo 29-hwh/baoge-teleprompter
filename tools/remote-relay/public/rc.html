@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>提词遥控器</title>
+<!--
+  双机遥控 · 遥控端（另一台手机打开这个页面）
+  ──────────────────────────────────────────────────────────────
+  两件事：
+   1) 看见：上面那块实时画面跟着提词机走，当前行高亮、可拖动快进快退；
+   2) 操作：拖画面 = 快进快退，轻点 = 暂停/继续，下面还有按钮。
+
+  画面不是视频流 —— 小程序没有屏幕采集能力。提词机每 200ms 推一帧
+  「当前视线附近 ±7 行 + 进度 + 播放状态」，这里按同样排版重绘。
+  够看、够准，而且流量只有几百字节。
+
+  不加载任何外部资源：现场网络可能很烂，一个包都不该等。
+-->
+<style>
+  *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#000; --card:#1C1C1E; --card2:#2C2C2E; --line:rgba(255,255,255,.12);
+    --ink:#fff; --ink2:#AEAEB2; --ink3:#6C6C70; --accent:#0A84FF; --danger:#FF453A; --ok:#30D158;
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;overscroll-behavior:none;overflow:hidden}
+  body{display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + var(--safe-b));}
+
+  /* ── 顶部 ── */
+  .top{display:flex;align-items:center;gap:8px;flex:none;margin-bottom:8px}
+  .brand{flex:1;min-width:0;font-size:12.5px;font-weight:600;letter-spacing:.4px;color:var(--ink2);
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .mir{flex:none;padding:6px 11px;border:none;border-radius:99px;background:var(--card);
+    color:var(--ink2);font-size:12px;font-weight:500;letter-spacing:.3px}
+  .mir.on{background:rgba(10,132,255,.18);color:#6FB4FF}
+  .pill{flex:none;display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:99px;
+    background:var(--card);font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ink3);transition:background .2s}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px rgba(48,209,88,.6)}
+  .dot.warn{background:#FF9F0A}
+  .dot.err{background:var(--danger)}
+
+  /* ── 配对 ── */
+  .pair{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding-bottom:6vh}
+  .pair h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.3px}
+  .pair p{margin:0;font-size:13.5px;line-height:1.7;color:var(--ink3);text-align:center;max-width:270px}
+  /* 8 位码：用 grid 均分，375px 屏上每格仍有 36px 宽，不会挤成一条 */
+  .code{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;margin:4px 0 0;width:100%;max-width:352px}
+  .code input{width:100%;height:56px;border:none;border-radius:13px;background:var(--card);color:var(--ink);
+    font-size:22px;font-weight:700;text-align:center;text-transform:uppercase;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;caret-color:var(--accent);outline:none}
+  .code input:focus{background:var(--card2);box-shadow:0 0 0 2px var(--accent)}
+  .go{width:100%;max-width:300px;height:56px;border:none;border-radius:16px;background:var(--accent);
+    color:#fff;font-size:16.5px;font-weight:650}
+  .go:active{opacity:.82;transform:scale(.985)}
+  .go[disabled]{background:var(--card2);color:var(--ink3)}
+  .tip{font-size:12px;color:var(--ink3);text-align:center;line-height:1.6}
+
+  /* ── 主区 ── */
+  .pad{flex:1;display:none;flex-direction:column;gap:8px;min-height:0}
+  .pad.show{display:flex}
+
+  /* 实时画面 */
+  .live{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);
+    border-radius:16px;overflow:hidden;position:relative}
+  .live-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:9px 13px 7px;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden}
+  .live-head b{font-weight:600;color:var(--ink2)}
+  .live-pct{flex:none;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .track{flex:none;height:3px;margin:0 13px;background:rgba(255,255,255,.12);border-radius:2px;position:relative}
+  .track::after{content:"";position:absolute;left:-10px;right:-10px;top:-10px;bottom:-10px}
+  .fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent);width:0}
+  .wrap{flex:1;min-height:0;overflow:hidden;position:relative;
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+    mask-image:linear-gradient(to bottom,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+  .stage{position:absolute;left:0;right:0;top:0;padding:0 15px;transition:transform .18s ease-out;will-change:transform}
+  .live-line{font-size:17px;line-height:1.72;color:#6E6E73;padding:3px 0;word-break:break-word}
+  .live-line.cur{color:#fff;font-weight:600;position:relative}
+  .live-line.cur::before{content:"";position:absolute;left:-9px;top:5px;width:3px;height:20px;
+    border-radius:2px;background:var(--accent)}
+  .live-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:0 24px;text-align:center;font-size:13px;line-height:1.7;color:var(--ink3)}
+  .pad.offline .live{opacity:1}
+  /* 断线时画面本身压暗并盖一层说明：只把小药丸文字变色，举着手机的人根本注意不到 */
+  .pad.offline #stage{opacity:.35;filter:grayscale(.6)}
+  .live-off{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:5px;background:rgba(16,16,18,.55);color:#fff;z-index:3;pointer-events:none}
+  .live-off b{font-size:14px;font-weight:650;letter-spacing:.2px}
+  .live-off small{font-size:11.5px;color:rgba(255,255,255,.72)}
+  .pad.offline .live-off{display:flex}
+
+  /* 按钮 */
+  .row{display:flex;gap:8px;flex:none}
+  .row.main{flex:0 0 66px}
+  .row.sub{flex:0 0 52px}
+  .btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    border:none;border-radius:15px;background:var(--card);color:var(--ink);
+    font-size:13.5px;font-weight:600;letter-spacing:.1px;transition:transform .09s,background .12s;
+    min-width:0;padding:0 2px}
+  .btn small{font-size:10px;font-weight:500;color:var(--ink3)}
+  .btn:active{transform:scale(.965);background:var(--card2)}
+  .btn.play{background:var(--accent);color:#fff;font-size:17px}
+  .btn.play:active{background:#0A6CD6}
+  .btn.play small{color:rgba(255,255,255,.7)}
+  .btn.warn:active{background:#3A1F1E}
+  .ico{font-size:17px;line-height:1}
+  body.mirror .pad .row{flex-direction:row-reverse}
+  .hint{flex:none;text-align:center;font-size:11px;color:var(--ink3);padding-top:2px}
+
+  .toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translateX(-50%);
+    padding:9px 16px;border-radius:99px;background:rgba(44,44,46,.96);font-size:12.5px;color:#fff;
+    opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;z-index:9}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">宝哥提词器 · 遥控</div>
+  <button class="mir" id="mir" aria-label="镜像布局">镜像</button>
+  <div class="pill"><span class="dot" id="dot"></span><span id="status">未连接</span></div>
+</div>
+
+<!-- ── 配对 ── -->
+<section class="pair" id="pair">
+  <h1>连接提词手机</h1>
+  <p>在那台手机上打开「双机遥控」，会显示 8 位配对码</p>
+  <div class="code" id="codeBox">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+    <input inputmode="text" maxlength="1" autocomplete="off" spellcheck="false">
+  </div>
+  <button class="go" id="go" disabled>连接</button>
+  <div class="tip">两台手机需要在同一网络下能用浏览器打开本页<br>连接后可息屏，重新点亮会自动恢复</div>
+</section>
+
+<!-- ── 控制 ── -->
+<section class="pad" id="pad">
+
+  <div class="live" id="live">
+    <div class="live-head">
+      <span><b id="liveState">等待画面</b> · 拖动可快进快退</span>
+      <span class="live-pct" id="livePct">--</span>
+    </div>
+    <div class="track" id="track"><div class="fill" id="fill"></div></div>
+    <div class="wrap" id="wrap">
+      <div class="stage" id="stage"></div>
+      <div class="live-empty" id="liveEmpty">连上后这里会显示提词机正在念的台词</div>
+    </div>
+    <!-- 断线遮罩：只把画面压暗 + 一行字，会让人以为「卡住了」 -->
+    <div class="live-off" id="liveOff">
+      <b id="liveOffTitle">连接中断</b>
+      <small id="liveOffSub">正在重连…</small>
+    </div>
+  </div>
+
+  <div class="row main">
+    <button class="btn play" data-k="1"><span class="ico">⏯</span>播放 / 暂停<small>点画面也行</small></button>
+  </div>
+  <div class="row sub">
+    <button class="btn" data-k="3" data-hold="1"><span class="ico">－</span>减速</button>
+    <button class="btn" data-k="2" data-hold="1"><span class="ico">＋</span>加速</button>
+    <button class="btn" data-k="4"><span class="ico">↑</span>回退</button>
+    <button class="btn" data-k="5"><span class="ico">↓</span>前进</button>
+  </div>
+  <div class="row sub">
+    <button class="btn warn" data-k="6"><span class="ico">⤒</span>回开头</button>
+    <button class="btn" data-k="7"><span class="ico">⏭</span>下一篇</button>
+    <button class="btn" data-k="8"><span class="ico">⇋</span>镜像台词</button>
+  </div>
+  <div class="hint" id="foot">拖画面 = 快进快退 · 轻点 = 暂停 · 按住加减速连发</div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict'
+
+  var WS_PATH = '/ws'
+  var WS_URL = (new URLSearchParams(location.search)).get('ws') || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + WS_PATH)
+
+  var $ = function (id) { return document.getElementById(id) }
+  var inputs = Array.prototype.slice.call(document.querySelectorAll('.code input'))
+  var goBtn = $('go')
+  var pairBox = $('pair')
+  var pad = $('pad')
+  var dot = $('dot')
+  var statusEl = $('status')
+  var toastEl = $('toast')
+  var footEl = $('foot')
+  var stage = $('stage')
+  var wrap = $('wrap')
+  var liveEmpty = $('liveEmpty')
+  var liveState = $('liveState')
+  var livePct = $('livePct')
+  var fillBar = $('fill')
+  var track = $('track')
+
+  var ws = null
+  var room = ''
+  var retry = 0
+  var retryTimer = null
+  var pingTimer = null
+  var pingSentAt = 0
+  var lastMsgAt = 0
+  var warmTimer = null
+  var toastTimer = null
+  var holdTimer = null
+  var holdStart = null
+
+  /* 画面状态 */
+  var state = { s: 'stop', p: 0, f: 0, w: [] }
+  var hasState = false
+  var baseShift = 0
+  var dragShift = 0
+
+  function toast(msg) {
+    toastEl.textContent = msg
+    toastEl.classList.add('show')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show') }, 1600)
+  }
+  function setStatus(text, cls) {
+    statusEl.textContent = text
+    dot.className = 'dot' + (cls ? ' ' + cls : '')
+  }
+  /**
+   * 断线态统一入口：把「画面压暗 + 遮罩文案」和顶部小药丸一起改。
+   * 以前只改顶部那小段文字，举着手机看画面的人根本注意不到。
+   */
+  function setOffline(on, title, sub) {
+    if (on) {
+      pad.classList.add('offline')
+      if (title) $('liveOffTitle').textContent = title
+      $('liveOffSub').textContent = sub || '正在重连…'
+    } else {
+      pad.classList.remove('offline')
+    }
+  }
+
+  function buzz(ms) {
+    if (navigator.vibrate) { try { navigator.vibrate(ms || 12) } catch (e) {} }
+  }
+
+  /* ── 配对码 ── */
+  function codeValue() { return inputs.map(function (i) { return i.value }).join('').toUpperCase() }
+  function refreshGo() { goBtn.disabled = codeValue().length !== inputs.length }
+  inputs.forEach(function (inp, idx) {
+    inp.addEventListener('input', function () {
+      inp.value = inp.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 1)
+      if (inp.value && idx < inputs.length - 1) inputs[idx + 1].focus()
+      refreshGo()
+    })
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Backspace' && !inp.value && idx > 0) inputs[idx - 1].focus()
+      if (e.key === 'Enter' && !goBtn.disabled) connect()
+    })
+    inp.addEventListener('paste', function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData('text') || ''
+      var s = t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, inputs.length)
+      if (!s) return
+      e.preventDefault()
+      s.split('').forEach(function (ch, i) { if (inputs[i]) inputs[i].value = ch })
+      refreshGo()
+      if (s.length === inputs.length) connect()
+    })
+  })
+
+  function connect() {
+    room = codeValue()
+    if (room.length !== inputs.length) return
+    open()
+  }
+
+  /* ── 连接 ── */
+  function open() {
+    clearTimeout(retryTimer)
+    setStatus(retry === 0 ? '连接中…' : '重连中…', 'warn')
+    armWarmHint()
+    try {
+      ws = new WebSocket(WS_URL + '?room=' + encodeURIComponent(room) + '&role=remote')
+    } catch (e) { scheduleRetry(); return }
+
+    ws.onopen = function () {
+      retry = 0
+      clearTimeout(warmTimer)
+      pairBox.style.display = 'none'
+      pad.classList.add('show')
+      setOffline(true, '已连上服务器', '等待提词机响应')
+      startPing()
+    }
+
+    ws.onmessage = function (ev) {
+      lastMsgAt = Date.now()
+      var m
+      try { m = JSON.parse(ev.data) } catch (e) { return }
+      if (m.t === 'welcome') {
+        setStatus('已连接', 'on')
+        setOffline(false)
+        footEl.textContent = '拖画面 = 快进快退 · 轻点 = 暂停 · 按住加减速连发'
+        buzz(18)
+        keepAwake()
+      } else if (m.t === 'peer') {
+        if (!m.online) {
+          setStatus('提词机离线', 'warn')
+          setOffline(true, '提词机离线', '等它重新连上')
+        } else {
+          setStatus('已连接', 'on')
+          setOffline(false)
+        }
+      } else if (m.t === 'state') {
+        applyState(m)
+      } else if (m.t === 'pong') {
+        if (pingSentAt) pingSentAt = 0
+      } else if (m.t === 'err') {
+        if (m.code === 'E_ROOM_FULL') { toast('这个房间已有 3 台遥控机'); stop() }
+        else if (m.code === 'E_HOST_TAKEN') { toast('房间被占用'); stop() }
+        else toast('服务端拒绝：' + m.code)
+      }
+    }
+
+    ws.onclose = function () {
+      stopPing()
+      if (!room) return
+      setOffline(true, '连接中断', '正在重连…')
+      setStatus('断开，重连中', 'err')
+      scheduleRetry()
+    }
+    ws.onerror = function () {}
+  }
+
+  function stop() {
+    clearTimeout(retryTimer)
+    stopPing()
+    room = ''
+    if (ws) { try { ws.close() } catch (e) {} ws = null }
+    pad.classList.remove('show')
+    setOffline(false)
+    pairBox.style.display = 'flex'
+    setStatus('未连接', '')
+  }
+
+  /**
+   * 云托管副本缩到 0 时，第一次连接要等容器冷启动（3–10 秒）。
+   * 界面一直只有「连接中…」，用户会以为坏了 —— 4 秒还没通就补一句原因。
+   */
+  function armWarmHint() {
+    clearTimeout(warmTimer)
+    if (retry > 0) return // 重连已经有倒计时，不再叠一句
+    warmTimer = setTimeout(function () {
+      if (ws && ws.readyState === 1) return
+      setStatus('正在唤醒服务器…', 'warn')
+    }, 4000)
+  }
+
+  function scheduleRetry() {
+    retry++
+    var wait = Math.min(5000, 600 * Math.pow(1.8, Math.min(retry - 1, 6)))
+    setStatus('重连中…(' + Math.ceil(wait / 1000) + 's)', 'warn')
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(open, wait)
+  }
+
+  /**
+   * 心跳只在「静默 30 秒」时补一次。
+   * 服务端每 25 秒会发协议层 ping，浏览器会自动回 pong；
+   * 客户端再每 5 秒发一遍是双份心跳，纯白耗电。这里只在真的没消息时才发。
+   */
+  function startPing() {
+    stopPing()
+    lastMsgAt = Date.now()
+    pingTimer = setInterval(function () {
+      if (!ws || ws.readyState !== 1) return
+      if (Date.now() - lastMsgAt < 30000) return
+      pingSentAt = Date.now()
+      send({ t: 'ping' })
+    }, 10000)
+  }
+  function stopPing() { clearInterval(pingTimer); pingTimer = null }
+
+  function send(obj) {
+    if (!ws || ws.readyState !== 1) return false
+    try { ws.send(JSON.stringify(obj)); return true } catch (e) { return false }
+  }
+
+  /* ── 画面 ── */
+  function applyState(m) {
+    state.s = m.s || 'stop'
+    state.p = typeof m.p === 'number' ? m.p : 0
+    state.f = typeof m.f === 'number' ? m.f : 0
+    state.w = Array.isArray(m.w) ? m.w : []
+    hasState = true
+    renderLines() // 内部做差量：文本没变就不碰 DOM
+    updateCursor()
+
+    liveEmpty.style.display = 'none'
+    liveState.textContent = state.s === 'play' ? '正在提词' : state.s === 'pause' ? '已暂停' : '未开始'
+    livePct.textContent = Math.round(state.p * 100) + '%'
+    fillBar.style.width = (state.p * 100) + '%'
+
+    // 对面给了新位置 = 一次落定，把拖拽临时位移清掉，重新对齐
+    dragShift = 0
+    centerOnFocus()
+  }
+
+  /**
+   * 行级差量渲染（P1-5）。
+   * 以前每帧 innerHTML='' 再重建 15 个节点 —— 5 帧/秒 = 每秒销毁并新建 75 个节点，
+   * 中低端安卓上表现为「画面跟着一顿一顿」。
+   * 现在节点只在行数变化时重建，之后只改「文本真的变了」的那几行。
+   */
+  function renderLines() {
+    var rows = stage.children
+    var n = state.w.length
+    if (rows.length !== n) {
+      stage.innerHTML = ''
+      for (var i = 0; i < n; i++) {
+        var d = document.createElement('div')
+        d.className = 'live-line'
+        d.textContent = state.w[i] || '\u00a0'
+        stage.appendChild(d)
+      }
+      return
+    }
+    for (var j = 0; j < n; j++) {
+      var txt = state.w[j] || '\u00a0'
+      if (rows[j].textContent !== txt) rows[j].textContent = txt
+    }
+  }
+
+  /** 当前行高亮：只切 class，不重建节点 */
+  function updateCursor() {
+    var rows = stage.children
+    for (var i = 0; i < rows.length; i++) {
+      var on = i === state.f
+      if (rows[i].classList.contains('cur') !== on) rows[i].classList.toggle('cur', on)
+    }
+  }
+
+  /** 当前行放到画面 42% 高度，和提词器的视线线一致 */
+  function centerOnFocus() {
+    baseShift = 0
+    var cur = stage.children[state.f]
+    if (cur) {
+      var h = wrap.clientHeight || 1
+      baseShift = Math.round(h * 0.42 - (cur.offsetTop + cur.offsetHeight / 2))
+    }
+    applyShift()
+  }
+
+  function applyShift() {
+    stage.style.transform = 'translateY(' + (baseShift + dragShift) + 'px)'
+  }
+
+  /* ── 拖画面 = 快进快退；轻点 = 播放/暂停 ── */
+  var dragging = false
+  var moved = false
+  var y0 = 0
+  var sentLines = 0
+  var lastMoveAt = 0
+  var LINE_PX = 30
+
+  function onDown(e) {
+    if (!pad.classList.contains('show')) return
+    var p = e.touches ? e.touches[0] : e
+    dragging = true
+    moved = false
+    y0 = p.clientY
+    sentLines = 0
+    dragShift = 0
+    stage.style.transition = 'none'
+  }
+
+  function onMove(e) {
+    if (!dragging) return
+    var p = e.touches ? e.touches[0] : e
+    var dy = p.clientY - y0
+    if (Math.abs(dy) > 6) moved = true
+    dragShift = dy
+    applyShift()
+
+    var want = Math.round(-dy / LINE_PX)
+    if (want !== sentLines) {
+      var now = Date.now()
+      // 节流 90ms；跨 3 行以上立刻补发，避免快速甩动时滞后
+      if (now - lastMoveAt > 90 || Math.abs(want - sentLines) >= 3) {
+        send({ t: 'seek', d: want - sentLines })
+        sentLines = want
+        lastMoveAt = now
+      }
+    }
+    if (e.cancelable) e.preventDefault()
+  }
+
+  function onUp() {
+    if (!dragging) return
+    dragging = false
+    stage.style.transition = 'transform .18s ease-out'
+    if (!moved) {
+      if (send({ t: 'key', k: 1 })) buzz(12)
+      dragShift = 0
+      applyShift()
+      return
+    }
+    buzz(8)
+    // 松手那一刻对面会推一帧 state，我们按那一帧重新对齐；这里只清临时位移
+    dragShift = 0
+    applyShift()
+    sentLines = 0
+  }
+
+  wrap.addEventListener('touchstart', onDown, { passive: true })
+  wrap.addEventListener('touchmove', onMove, { passive: false })
+  wrap.addEventListener('touchend', onUp)
+  wrap.addEventListener('touchcancel', onUp)
+  wrap.addEventListener('mousedown', onDown)
+  document.addEventListener('mousemove', onMove)
+  document.addEventListener('mouseup', onUp)
+
+  /* ── 进度条：点/拖 = 绝对跳转 ── */
+  var barDrag = false
+  function barSeek(clientX) {
+    var r = track.getBoundingClientRect()
+    var p = Math.max(0, Math.min(1, (clientX - r.left) / r.width))
+    fillBar.style.width = (p * 100) + '%'
+    livePct.textContent = Math.round(p * 100) + '%'
+    send({ t: 'seek', p: p })
+  }
+  function barDown(e) {
+    barDrag = true
+    barSeek((e.touches ? e.touches[0] : e).clientX)
+    if (e.cancelable) e.preventDefault()
+  }
+  function barMove(e) {
+    if (!barDrag) return
+    barSeek((e.touches ? e.touches[0] : e).clientX)
+    if (e.cancelable) e.preventDefault()
+  }
+  function barUp() { barDrag = false }
+  track.addEventListener('touchstart', barDown, { passive: false })
+  track.addEventListener('touchmove', barMove, { passive: false })
+  track.addEventListener('touchend', barUp)
+  track.addEventListener('mousedown', barDown)
+  document.addEventListener('mousemove', barMove)
+  document.addEventListener('mouseup', barUp)
+
+  /* ── 按钮 ── */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (btn) {
+    var k = Number(btn.getAttribute('data-k'))
+    var holdable = btn.hasAttribute('data-hold')
+    function tap() { if (send({ t: 'key', k: k })) buzz(12) }
+
+    btn.addEventListener('touchstart', function (e) {
+      e.preventDefault()
+      tap()
+      if (!holdable) return
+      clearTimeout(holdTimer)
+      holdStart = setTimeout(function () { holdTimer = setInterval(tap, 130) }, 420)
+    }, { passive: false })
+
+    function release() { clearTimeout(holdStart); clearInterval(holdTimer); holdTimer = null }
+    btn.addEventListener('touchend', release)
+    btn.addEventListener('touchcancel', release)
+    btn.addEventListener('click', function () { if (!('ontouchstart' in window)) tap() })
+  })
+
+  document.addEventListener('keydown', function (e) {
+    if (e.code !== 'Space') return
+    var t = e.target && e.target.tagName
+    if (t === 'INPUT' || t === 'TEXTAREA') return
+    e.preventDefault()
+    if (send({ t: 'key', k: 1 })) buzz(12)
+  })
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return
+    if (!room) return
+    if (!ws || ws.readyState > 1) open()
+  })
+
+  var wakeLock = null
+  function keepAwake() {
+    if (!('wakeLock' in navigator) || wakeLock) return
+    navigator.wakeLock.request('screen').then(function (l) {
+      wakeLock = l
+      l.addEventListener('release', function () { wakeLock = null })
+    }).catch(function () {})
+  }
+
+  /* ── 镜像布局（只翻位置不翻字） ── */
+  var MIR_KEY = 'rc_mirror'
+  var mirBtn = $('mir')
+  function setMirror(on) {
+    document.body.classList.toggle('mirror', !!on)
+    mirBtn.classList.toggle('on', !!on)
+    try { localStorage.setItem(MIR_KEY, on ? '1' : '0') } catch (e) {}
+  }
+  mirBtn.addEventListener('click', function () {
+    setMirror(!document.body.classList.contains('mirror'))
+    buzz(10)
+  })
+  var mirParam = (new URLSearchParams(location.search)).get('mirror')
+  if (mirParam !== null) setMirror(mirParam !== '0')
+  else {
+    var mirSaved = null
+    try { mirSaved = localStorage.getItem(MIR_KEY) } catch (e) {}
+    setMirror(mirSaved === '1')
+  }
+
+  window.addEventListener('resize', function () { if (hasState) centerOnFocus() })
+
+  /* ── 演示态：?demo 只渲染界面，不连服务器（截图/文档用） ── */
+  if ((new URLSearchParams(location.search)).get('demo') !== null) {
+    pairBox.style.display = 'none'
+    pad.classList.add('show')
+    setStatus('已连接 · 演示', 'on')
+    footEl.textContent = '拖画面 = 快进快退 · 轻点 = 暂停 · 按住加减速连发'
+    applyState({
+      t: 'state', s: 'play', p: 0.38, f: 3,
+      w: [
+        '各位老师、各位伙伴，欢迎来到今天的现场。',
+        '过去这一年，我们只做了一件事——',
+        '让一句台词，在正确的时间出现，',
+        '不多不少，刚刚好。',
+        '这句话我们练了三百遍，',
+        '才敢站在这里说出口。',
+        '现在，我把它交给它自己来说。',
+        '谢谢大家。'
+      ]
+    })
+  }
+
+  /* ── 预填：?room=XXXXXX 直接连 ── */
+  var preset = (new URLSearchParams(location.search)).get('room')
+  if (preset) {
+    var s = preset.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, inputs.length)
+    s.split('').forEach(function (ch, i) { if (inputs[i]) inputs[i].value = ch })
+    refreshGo()
+    if (s.length === inputs.length) connect()
+  }
+})()
+</script>
+</body>
+</html>

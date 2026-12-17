@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>手账风 · 高保真样稿 v2</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+:root{
+  --paper:#FAF6EE;
+  --dot:#E2D9C8;
+  --ink:#4A3B32;
+  --ink-soft:#6B5A4E;
+  --ink2:#8C7B70;
+  --line:#D6CBBA;
+  --yellow:#FFE066;
+  --yellow-edge:#E8C64B;
+  --coral:#FF7A6B;
+  --coral-edge:#E86757;
+  --tape:#B8D8E8;
+}
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased;}
+/* ⚠️ 外层 svg 没有 viewBox 时 height:auto 会退回 150px，贴纸被拉成长条。
+   所有贴纸必须写死高度（真机上 <image> 也要显式 width/height）。 */
+svg{display:block;}
+body{
+  margin:0;padding:24px;background:#EDE5D6;
+  font-family:'Yuanti SC','Hiragino Maru Gothic ProN','PingFang SC','Hiragino Sans GB',sans-serif;
+  display:flex;gap:24px;align-items:flex-start;
+}
+.screen{
+  position:relative;width:393px;height:852px;flex:none;overflow:hidden;
+  background-color:var(--paper);
+  background-image:radial-gradient(var(--dot) 1.35px, transparent 1.5px);
+  background-size:17px 17px;
+  color:var(--ink);
+}
+.tall{height:952px;}
+.dark{background:#000;background-image:none;color:#fff;}
+
+/* ── 通用 ── */
+.hand{border:2px solid var(--ink);border-radius:20px;background:#fff;
+      box-shadow:2px 3px 0 rgba(74,59,50,.10);}
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  height:48px;border-radius:13px;border:2px solid var(--ink);
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;
+  font-size:16px;font-weight:400;letter-spacing:1px;color:var(--ink);
+  background:#fff;box-shadow:2px 3px 0 rgba(74,59,50,.12);
+}
+.btn.y{background:var(--yellow);}
+.deco{position:absolute;pointer-events:none;}
+.paw{color:var(--ink);opacity:.9;}
+
+/* ── 顶部 ── */
+.head{position:relative;padding:52px 20px 0;}
+.h-title{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:45px;font-weight:400;letter-spacing:2px;line-height:1;color:#3F322A;}
+.h-meta{margin-top:11px;font-size:12.5px;font-weight:600;color:var(--ink-soft);letter-spacing:.6px;}
+.h-cat{position:absolute;right:88px;top:36px;width:88px;height:88px;}
+.h-gear{position:absolute;right:6px;top:44px;width:52px;height:52px;}
+.capsule{position:absolute;right:6px;top:8px;width:88px;height:32px;
+  border:1px dashed rgba(74,59,50,.14);border-radius:16px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:8px;color:rgba(74,59,50,.22);letter-spacing:.5px;}
+
+.acts{display:flex;gap:11px;margin:19px 20px 0;}
+
+/* ── 最近在改 ── */
+.hero{position:relative;margin:24px 20px 0;padding:15px 17px 14px;}
+.hero .tape{position:absolute;left:74px;top:-16px;width:172px;height:33px;transform:rotate(-3.2deg);}
+.hero .dog{position:absolute;right:12px;top:-70px;width:94px;height:81px;}
+.tag{
+  display:inline-block;margin-top:2px;padding:5px 15px;
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;
+  background:var(--coral);color:#fff;border-radius:9px;
+  font-size:13.5px;font-weight:400;letter-spacing:1.6px;
+  transform:rotate(-3.5deg);transform-origin:left center;
+  box-shadow:1px 2px 0 rgba(74,59,50,.16);
+}
+.hero-title{margin-top:9px;font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:21px;font-weight:400;letter-spacing:1.5px;}
+.hero-body{margin-top:6px;font-size:13.2px;line-height:1.62;color:#584740;letter-spacing:.2px;}
+.hero-foot{display:flex;align-items:center;justify-content:space-between;margin-top:13px;}
+.hero-stat{font-size:12px;font-weight:600;color:var(--ink2);}
+.go{
+  position:relative;display:flex;align-items:center;
+  height:38px;padding:0 20px;border-radius:19px;
+  background:var(--coral);color:#fff;font-size:15px;font-weight:400;letter-spacing:1px;
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;
+  box-shadow:1px 2px 0 rgba(74,59,50,.18);
+}
+.go .clap{position:absolute;right:-9px;bottom:-7px;width:30px;height:30px;}
+
+/* ── 页签 ── */
+.tabs{display:flex;gap:10px;margin:22px 20px 0;}
+.tab{
+  display:flex;align-items:center;gap:5px;height:39px;padding:0 17px;border-radius:20px;
+  border:2px solid var(--ink);background:#fff;
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;
+  font-size:15px;font-weight:400;letter-spacing:.8px;
+}
+.tab.on{background:var(--yellow);box-shadow:2px 2px 0 rgba(74,59,50,.12);}
+.tab .n{font-size:12.5px;font-weight:700;color:var(--ink2);}
+.tab.on .n{color:#6B5726;}
+
+/* ── 分组卡 ── */
+.group{position:relative;margin:22px 20px 0;padding:14px 17px 8px;}
+.g-head{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:9px;}
+.g-name{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:17px;font-weight:400;letter-spacing:1px;}
+.g-count{font-size:12.5px;font-weight:700;color:var(--ink2);}
+.g-hr{border-top:2px dashed var(--line);margin:0 -17px;}
+.item{display:flex;gap:11px;padding:8px 0 9px;border-bottom:2px dashed var(--line);}
+.item:last-of-type{border-bottom:none;padding-bottom:4px;}
+.i-main{flex:1;min-width:0;}
+.i-t{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:15.5px;font-weight:400;letter-spacing:.8px;}
+.i-p{margin-top:3px;font-size:12.2px;line-height:1.5;color:#6A5A50;letter-spacing:.1px;}
+.i-btn{
+  flex:none;align-self:center;height:31px;padding:0 14px;border-radius:16px;
+  background:var(--yellow);border:2px solid var(--yellow-edge);
+  font-size:13px;font-weight:800;color:#5E4C1E;display:flex;align-items:center;
+}
+
+/* ── 再新建 ── */
+.more{
+  position:relative;margin:16px 20px 0;height:58px;border-radius:20px;
+  border:2px dashed #C8BAA4;background:rgba(255,255,255,.55);
+  display:flex;align-items:center;justify-content:center;
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;
+  font-size:16px;font-weight:400;color:var(--ink-soft);letter-spacing:1.2px;
+}
+.more .sleep{position:absolute;left:11px;bottom:-6px;width:98px;height:57px;}
+.more .clip{position:absolute;right:12px;bottom:10px;width:26px;height:30px;}
+
+/* ── 页脚 ── */
+.foot{margin-top:15px;text-align:center;font-size:11px;color:var(--ink2);line-height:1.9;letter-spacing:.3px;}
+.foot .smile{display:inline-block;vertical-align:-3px;margin-right:5px;width:15px;height:15px;}
+
+/* ── 编辑页 ── */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:52px 20px 8px;}
+.nav .b{display:flex;align-items:center;gap:3px;font-size:15px;font-weight:700;letter-spacing:.3px;}
+.nav .t{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:17px;font-weight:400;letter-spacing:1.5px;}
+.nav .a{font-size:14.5px;font-weight:800;color:var(--coral-edge);}
+.edit-screen{display:flex;flex-direction:column;}
+.ed{flex:1;display:flex;flex-direction:column;min-height:0;padding:6px 20px 0;}
+.ed-card{flex:1;min-height:0;display:flex;flex-direction:column;padding:17px 17px 13px;overflow:hidden;}
+.ed-title{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:23px;font-weight:400;letter-spacing:1.5px;}
+.ed-stats{display:flex;gap:13px;margin-top:8px;font-size:11.5px;font-weight:600;color:var(--ink2);}
+.ed-stats b{color:var(--ink);font-weight:800;}
+.ed-hr{border-top:2px dashed var(--line);margin:13px -17px;}
+.ed-text{flex:1;min-height:0;overflow:hidden;font-size:14px;line-height:1.92;color:#4F4038;white-space:pre-wrap;letter-spacing:.2px;}
+.ed-text .r{color:#D9604F;font-weight:800;}
+.ed-tip{flex:none;margin-top:8px;padding-top:8px;border-top:2px dashed var(--line);font-size:10.5px;color:var(--ink2);}
+.sec{margin:16px 0 9px;font-size:12.5px;font-weight:800;color:var(--ink2);letter-spacing:1px;}
+.roles{display:flex;gap:9px;flex-wrap:wrap;}
+.chip{display:flex;align-items:center;gap:7px;height:35px;padding:0 8px 0 11px;border-radius:18px;
+  background:#fff;border:2px solid var(--ink);box-shadow:1px 2px 0 rgba(74,59,50,.1);
+  font-size:13px;font-weight:700;}
+.dot{width:11px;height:11px;border-radius:50%;border:1.5px solid rgba(74,59,50,.3);}
+.merge{margin-left:5px;padding:3px 9px;border-radius:10px;background:var(--yellow);
+  border:1.5px solid var(--yellow-edge);font-size:10.5px;font-weight:800;color:#5E4C1E;}
+.ed-bar{flex:none;margin-top:11px;padding:11px 20px 27px;background:rgba(250,246,238,.97);
+  border-top:2px solid var(--ink);display:flex;gap:11px;}
+.ed-bar .btn{flex:1;}
+.ed-bar .btn.c{flex:1.45;background:var(--coral);color:#fff;border-color:var(--coral-edge);}
+
+/* ── 设置页 ── */
+.set-screen{display:flex;flex-direction:column;padding-bottom:26px;}
+.st{flex:1;display:flex;flex-direction:column;padding:0 20px;}
+.st-nav{display:flex;align-items:center;justify-content:center;height:86px;padding-top:38px;
+  font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:19px;font-weight:400;letter-spacing:2px;}
+.note{position:relative;margin-top:12px;padding:19px 17px 15px;border-radius:16px;
+  background:#FFF0EA;border:2px solid #F5D2C6;box-shadow:2px 3px 0 rgba(245,210,198,.7);}
+.note .tape{position:absolute;left:50%;top:-14px;transform:translateX(-50%) rotate(-1.5deg);
+  width:112px;height:26px;}
+.note h4{margin:0;font-size:15px;font-weight:800;letter-spacing:.5px;}
+.note p{margin:6px 0 0;font-size:12.5px;line-height:1.68;color:#7B6157;}
+.st-card{margin-top:16px;border-radius:20px;background:#fff;border:2px solid var(--ink);
+  box-shadow:2px 3px 0 rgba(74,59,50,.10);overflow:hidden;}
+.st-card h5{margin:0;padding:12px 16px 10px;font-size:12.5px;font-weight:800;letter-spacing:1.6px;color:var(--ink2);}
+.st-card h5 i{font-style:normal;color:var(--coral-edge);margin-right:6px;}
+.row{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
+  border-top:2px dashed var(--line);font-size:13.5px;font-weight:600;}
+.row .v{font-size:12px;font-weight:600;color:var(--ink2);}
+.st-deco{margin:auto 0;text-align:center;}
+.st-deco svg{width:96px;height:56px;opacity:.85;margin:0 auto;}
+.st-deco p{margin:3px 0 0;font-size:11px;color:var(--ink2);letter-spacing:.8px;}
+.st-big{margin-top:14px;display:flex;align-items:center;justify-content:center;height:54px;
+  border-radius:27px;background:var(--coral);color:#fff;font-size:15.5px;font-weight:800;letter-spacing:.8px;
+  box-shadow:2px 3px 0 rgba(74,59,50,.16);}
+.st-foot{margin-top:14px;text-align:center;font-size:10.5px;color:var(--ink2);line-height:1.85;}
+
+/* ── 提词页 ── */
+.tp-clock{position:absolute;left:22px;top:15px;font-size:13px;font-weight:600;
+  color:rgba(255,255,255,.7);letter-spacing:.6px;}
+.tp-lines{position:absolute;left:0;right:0;top:64px;padding:0 26px;color:#fff;
+  font-size:30px;line-height:49px;font-weight:600;letter-spacing:2.5px;}
+.tp-lines .cur{color:#FFD75E;}
+.tp-lines .dim{color:rgba(255,255,255,.4);}
+.tp-bar{position:absolute;right:7px;top:104px;width:3px;height:390px;background:rgba(255,255,255,.13);border-radius:2px;}
+.tp-bar i{position:absolute;left:0;bottom:0;width:3px;height:33%;background:var(--yellow);border-radius:2px;}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:330px;padding:10px 14px 0;
+  border-radius:24px 24px 0 0;background:rgba(43,35,32,.95);
+  border-top:2px solid rgba(255,224,102,.3);box-shadow:0 -8px 26px rgba(0,0,0,.5);}
+.grip{width:46px;height:5px;border-radius:3px;background:rgba(255,224,102,.5);margin:0 auto 9px;}
+.sheet-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 9px;}
+.sheet-head .t{font-family:'ZCOOL KuaiLe','PingFang SC',sans-serif;font-size:15px;font-weight:400;color:#FFF3DC;letter-spacing:1.2px;}
+.sheet-head .d{font-size:13px;font-weight:800;color:var(--yellow);}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.cell{position:relative;height:126px;border-radius:13px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.09);overflow:hidden;}
+.cell .val{position:absolute;left:0;right:0;top:2px;text-align:center;font-size:12px;font-weight:800;
+  color:#FFF3DC;letter-spacing:.2px;}
+.cell .val.tap{border-bottom:1px dashed rgba(255,224,102,.55);}
+.cell .steps{position:absolute;left:0;right:0;top:19px;display:flex;justify-content:center;gap:5px;}
+.sbtn{width:22px;height:19px;line-height:16px;text-align:center;border-radius:6px;font-size:12px;
+  font-weight:800;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.15);color:#F1E4D0;}
+.trk{position:absolute;left:50%;top:43px;bottom:21px;width:4px;margin-left:-2px;
+  background:rgba(255,255,255,.13);border-radius:2px;}
+.fill{position:absolute;left:0;right:0;bottom:0;background:var(--yellow);border-radius:2px;}
+.thumb{position:absolute;left:50%;width:14px;height:14px;margin-left:-7px;margin-bottom:-7px;
+  background:#FFF8E6;border:2px solid var(--ink);border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.45);}
+.lbl{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:9px;color:rgba(244,233,216,.55);}
+.lbl b{color:var(--yellow);font-weight:700;margin-left:2px;}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:8px;}
+.tog{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:56px;
+  border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+  font-size:9.5px;color:rgba(244,233,216,.6);}
+.tog.on{background:rgba(255,224,102,.15);border-color:rgba(255,224,102,.42);color:#FFF3DC;}
+.tog svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+.tog.on svg{stroke:var(--yellow);}
+.seg{display:flex;gap:6px;margin-top:8px;}
+.seg .s{flex:1;height:33px;display:flex;align-items:center;justify-content:center;border-radius:10px;
+  font-size:11.5px;font-weight:700;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.08);color:rgba(244,233,216,.55);}
+.seg .s.on{background:var(--coral);color:#fff;border-color:var(--coral-edge);}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- ═══ 坐姿橘猫 · 抱铅笔 ═══ -->
+  <symbol id="cat" viewBox="0 0 100 100">
+    <path d="M63 78c11 5 20-1 18-12" stroke="#4A3B32" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <path d="M63 78c11 5 20-1 18-12" stroke="#F3A64C" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <ellipse cx="44" cy="72" rx="21.5" ry="19" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6"/>
+    <path d="M32 76c0 4 3 6 6 6M56 76c0 4-3 6-6 6" stroke="#DE9B57" stroke-width="2" fill="none" stroke-linecap="round" opacity=".5"/>
+    <ellipse cx="34" cy="86" rx="7.2" ry="5.4" fill="#FDF0DA" stroke="#4A3B32" stroke-width="2.2"/>
+    <ellipse cx="52" cy="86" rx="7.2" ry="5.4" fill="#FDF0DA" stroke="#4A3B32" stroke-width="2.2"/>
+    <!-- 耳朵 -->
+    <path d="M24 41L19 18l18.5 8.5" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M27.6 36.5l-1.8-11 9.6 4.4" fill="#F9A8A0"/>
+    <path d="M62 26.5l18.5-8.5L75.5 41" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M64.4 30l10-4.4-1.8 11" fill="#F9A8A0"/>
+    <!-- 头 -->
+    <ellipse cx="45" cy="45" rx="26" ry="22.5" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6"/>
+    <!-- 额纹：只落在额头内 -->
+    <path d="M37 27.5v8M45 26v9M53 27.5v8" stroke="#DE9B57" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- 眼 -->
+    <ellipse cx="36.5" cy="45" rx="3.2" ry="3.6" fill="#3B2E27"/>
+    <ellipse cx="53.5" cy="45" rx="3.2" ry="3.6" fill="#3B2E27"/>
+    <circle cx="37.7" cy="43.6" r="1.15" fill="#fff" opacity=".9"/>
+    <circle cx="54.7" cy="43.6" r="1.15" fill="#fff" opacity=".9"/>
+    <!-- 鼻 + 嘴 -->
+    <path d="M45 51.5l-2.8 2.4h5.6z" fill="#E8735E"/>
+    <path d="M45 53.9v2.2M41.8 57.4c1.2 1.4 2.6 1.4 3.2.6M48.2 57.4c-1.2 1.4-2.6 1.4-3.2.6"
+          fill="none" stroke="#4A3B32" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- 胡须 -->
+    <path d="M19 45h-6.5M19 50l-6 2M71 45h6.5M71 50l6 2"
+          stroke="#4A3B32" stroke-width="1.7" stroke-linecap="round" opacity=".5"/>
+    <!-- 腮红 -->
+    <ellipse cx="28" cy="52" rx="5.4" ry="3.4" fill="#F9A8A0" opacity=".9"/>
+    <ellipse cx="62" cy="52" rx="5.4" ry="3.4" fill="#F9A8A0" opacity=".9"/>
+    <!-- 铅笔：爪前斜握，笔尖朝右下 -->
+    <g transform="rotate(40 76 66)">
+      <rect x="69.5" y="46" width="9.4" height="27" rx="1.6" fill="#FFD75E" stroke="#4A3B32" stroke-width="2.3"/>
+      <path d="M69.5 73h9.4l-4.7 8z" fill="#F5CD97" stroke="#4A3B32" stroke-width="2.3" stroke-linejoin="round"/>
+      <path d="M72.4 80.4l2.2 2.6" stroke="#3B2E27" stroke-width="2.4"/>
+      <path d="M69.5 45.4h9.4" stroke="#E8B63C" stroke-width="1.8"/>
+    </g>
+  </symbol>
+
+  <!-- ═══ 柴犬 · 探头搭爪 ═══ -->
+  <symbol id="shiba" viewBox="0 0 100 86">
+    <path d="M20 36L14 9l19 8.5" fill="#EFC894" stroke="#4A3B32" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M24 32l-2.4-11 10 4.4" fill="#F9A8A0" opacity=".8"/>
+    <path d="M80 36l6-27-19 8.5" fill="#EFC894" stroke="#4A3B32" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M76 32l2.4-11-10 4.4" fill="#F9A8A0" opacity=".8"/>
+    <path d="M13 48a37 31 0 0 1 74 0v26H13z" fill="#F7DCB8" stroke="#4A3B32" stroke-width="2.6" stroke-linejoin="round"/>
+    <circle cx="33" cy="38" r="5.2" fill="#FFF"/><circle cx="33" cy="39.2" r="2.7" fill="#3B2E27"/>
+    <circle cx="67" cy="38" r="5.2" fill="#FFF"/><circle cx="67" cy="39.2" r="2.7" fill="#3B2E27"/>
+    <ellipse cx="50" cy="50" rx="5" ry="4" fill="#3B2E27"/>
+    <path d="M50 54v4.6M44 59h12" fill="none" stroke="#3B2E27" stroke-width="2.2" stroke-linecap="round"/>
+    <ellipse cx="21" cy="48" rx="7" ry="4.4" fill="#F9A8A0" opacity=".7"/>
+    <ellipse cx="79" cy="48" rx="7" ry="4.4" fill="#F9A8A0" opacity=".7"/>
+    <ellipse cx="25" cy="76" rx="10" ry="7.4" fill="#FFF7E8" stroke="#4A3B32" stroke-width="2.4"/>
+    <ellipse cx="75" cy="76" rx="10" ry="7.4" fill="#FFF7E8" stroke="#4A3B32" stroke-width="2.4"/>
+    <path d="M21.5 74v5M25 73.5v5.5M28.5 74v5M71.5 74v5M75 73.5v5.5M78.5 74v5"
+          stroke="#4A3B32" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
+  </symbol>
+
+  <!-- ═══ 蜷睡的橘猫 ═══ -->
+  <symbol id="cat-sleep" viewBox="0 0 124 72">
+    <!-- 蜷成一团的身体 -->
+    <ellipse cx="50" cy="46" rx="36" ry="24" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6"/>
+    <path d="M34 26v12M45 22v14M56 24v13" stroke="#DE9B57" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- 尾巴绕到身前 -->
+    <path d="M20 54c5 10 20 14 34 8" stroke="#4A3B32" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M20 54c5 10 20 14 34 8" stroke="#F3A64C" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <!-- 头 -->
+    <ellipse cx="86" cy="40" rx="21" ry="18.5" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.6"/>
+    <!-- 耳朵 -->
+    <path d="M70 26l-3-14 14 6" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M72.5 23l-1.5-8 7 3" fill="#F9A8A0"/>
+    <path d="M102 24l5-13-14 5.5" fill="#F8B96A" stroke="#4A3B32" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M99.5 21l3-8-7 3" fill="#F9A8A0"/>
+    <!-- 闭眼 -->
+    <path d="M78 38c2.2 2.8 5.4 2.8 7.4 0M94 38c2.2 2.8 5.4 2.8 7.4 0"
+          fill="none" stroke="#3B2E27" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M88 45l-2.4 2h4.8z" fill="#E8735E"/>
+    <ellipse cx="75" cy="46" rx="4.8" ry="3.2" fill="#F9A8A0" opacity=".85"/>
+    <ellipse cx="99" cy="46" rx="4.8" ry="3.2" fill="#F9A8A0" opacity=".85"/>
+    <path d="M66 44h-6M67 48.5l-5.6 2" stroke="#4A3B32" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+    <text x="104" y="14" font-size="11" font-weight="700" fill="#8C7B70">z</text>
+    <text x="113" y="6" font-size="7.5" font-weight="700" fill="#B0A397">z</text>
+  </symbol>
+
+  <!-- ═══ 爪印 ═══ -->
+  <symbol id="paw" viewBox="0 0 20 20">
+    <ellipse cx="10" cy="13.2" rx="5.4" ry="4.4" fill="currentColor"/>
+    <ellipse cx="3.9" cy="7.8" rx="2.3" ry="2.6" fill="currentColor"/>
+    <ellipse cx="8.4" cy="5.2" rx="2.4" ry="2.7" fill="currentColor"/>
+    <ellipse cx="13.2" cy="5.6" rx="2.3" ry="2.6" fill="currentColor"/>
+    <ellipse cx="16.6" cy="9.2" rx="2" ry="2.4" fill="currentColor"/>
+  </symbol>
+
+  <!-- ═══ 实心齿轮 + 粉花 ═══ -->
+  <symbol id="gear" viewBox="0 0 56 56">
+    <g fill="#4A3B32">
+      <circle cx="22" cy="22" r="12"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(45 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(90 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(135 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(180 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(225 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(270 22 22)"/>
+      <rect x="19.6" y="6.5" width="4.8" height="8" rx="1.6" transform="rotate(315 22 22)"/>
+    </g>
+    <circle cx="22" cy="22" r="5" fill="#FAF6EE"/>
+    <g transform="translate(43,41)">
+      <circle cx="0" cy="-6.2" r="4.8" fill="#F9A8A0"/>
+      <circle cx="5.9" cy="-1.9" r="4.8" fill="#F9A8A0"/>
+      <circle cx="3.6" cy="5" r="4.8" fill="#F9A8A0"/>
+      <circle cx="-3.6" cy="5" r="4.8" fill="#F9A8A0"/>
+      <circle cx="-5.9" cy="-1.9" r="4.8" fill="#F9A8A0"/>
+      <circle cx="0" cy="0" r="3.1" fill="#FFD75E"/>
+    </g>
+  </symbol>
+
+  <!-- ═══ 场记板 ═══ -->
+  <symbol id="clap" viewBox="0 0 40 40">
+    <g transform="rotate(-14 20 20)">
+      <rect x="6" y="15" width="29" height="19" rx="2.2" fill="#2E2621"/>
+      <path d="M6 15l4.5-8h29L35 15z" fill="#2E2621"/>
+      <path d="M12 7l-2.8 8M19.5 7l-2.8 8M27 7l-2.8 8" stroke="#FAF6EE" stroke-width="2.2"/>
+      <circle cx="20.5" cy="25" r="3.2" fill="none" stroke="#FAF6EE" stroke-width="1.6"/>
+    </g>
+  </symbol>
+
+  <!-- ═══ 纸胶带（半透明斜纹） ═══ -->
+  <symbol id="tape" viewBox="0 0 160 30" preserveAspectRatio="none">
+    <defs>
+      <pattern id="tstripe" width="12" height="30" patternUnits="userSpaceOnUse" patternTransform="rotate(14)">
+        <rect width="12" height="30" fill="#B8D8E8"/>
+        <rect width="5" height="30" fill="#A6CBDD"/>
+      </pattern>
+    </defs>
+    <path d="M5 2h150l-6 13 6 13H5l6-13z" fill="url(#tstripe)" opacity=".82"/>
+    <path d="M5 2h150l-6 13 6 13H5l6 13" fill="none" stroke="#9CC3D8" stroke-width=".8" opacity=".5"/>
+  </symbol>
+
+  <!-- ═══ 装饰星（四角尖星） ═══ -->
+  <symbol id="star4" viewBox="0 0 16 16">
+    <path d="M8 0l1.7 6.3L16 8l-6.3 1.7L8 16l-1.7-6.3L0 8l6.3-1.7z" fill="currentColor"/>
+  </symbol>
+  <!-- ═══ 空心五角星 ═══ -->
+  <symbol id="star5" viewBox="0 0 18 18">
+    <path d="M9 1.4l2.4 5.1 5.6.8-4.1 3.9 1 5.6L9 14.1 4.1 16.8l1-5.6L1 7.3l5.6-.8z"
+          fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+  </symbol>
+  <!-- ═══ 纸夹 ═══ -->
+  <symbol id="clip" viewBox="0 0 24 28">
+    <path d="M7 20V7a5 5 0 0 1 10 0v13a3 3 0 0 1-6 0V9"
+          fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+  </symbol>
+  <!-- ═══ 笑脸 ═══ -->
+  <symbol id="smile" viewBox="0 0 20 20">
+    <circle cx="10" cy="10" r="8.4" fill="#FFE066" stroke="#4A3B32" stroke-width="1.6"/>
+    <circle cx="7" cy="8" r="1.2" fill="#4A3B32"/><circle cx="13" cy="8" r="1.2" fill="#4A3B32"/>
+    <path d="M6.6 12c1.4 2 5.4 2 6.8 0" fill="none" stroke="#4A3B32" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+
+<!-- ═════════════ 1. 首页 ═════════════ -->
+<div class="screen tall">
+  <div class="head">
+    <div class="h-title">台本</div>
+    <div class="h-meta">5 篇&nbsp;/&nbsp;1 组&nbsp;/&nbsp;595 字</div>
+    <svg class="deco h-cat"><use href="#cat"/></svg>
+    <svg class="deco h-gear"><use href="#gear"/></svg>
+
+    <!-- 撒点装饰 -->
+    <svg class="deco" style="left:0;top:96px;width:13px;height:13px;color:#4A3B32;opacity:.55"><use href="#star4"/></svg>
+    <svg class="deco" style="left:12px;top:150px;width:9px;height:9px;color:#4A3B32;opacity:.35"><use href="#star4"/></svg>
+    <div class="capsule">微信胶囊</div>
+  </div>
+
+  <div class="acts">
+    <div class="btn y">＋ 新建台本</div>
+    <div class="btn">↓ 导入文档</div>
+  </div>
+
+  <!-- 最近在改 -->
+  <div class="hero hand">
+    <svg class="deco tape"><use href="#tape"/></svg>
+    <svg class="deco dog"><use href="#shiba"/></svg>
+
+    <!-- 右上角撒点：参考图这里是一簇星 + 点 -->
+    <svg class="deco" style="right:58px;top:30px;width:13px;height:13px;color:#4A3B32;opacity:.55"><use href="#star4"/></svg>
+    <svg class="deco" style="right:34px;top:44px;width:16px;height:16px;color:#4A3B32;opacity:.42"><use href="#star5"/></svg>
+    <svg class="deco" style="right:16px;top:28px;width:9px;height:9px;color:#4A3B32;opacity:.3"><use href="#star4"/></svg>
+    <svg class="deco" style="right:74px;top:58px;width:5px;height:5px;border-radius:50%;background:#4A3B32;opacity:.3"></svg>
+    <svg class="deco" style="right:46px;top:74px;width:4px;height:4px;border-radius:50%;background:#4A3B32;opacity:.25"></svg>
+
+    <div class="tag">最近在改</div>
+    <div class="hero-title">第一集 归期</div>
+    <div class="hero-body">第一场 办公室 日 林晚：小陈，这份报表今天必须发出去，客户那边已经催了两遍。</div>
+    <div class="hero-foot">
+      <div class="hero-stat">119 字 · 刚刚</div>
+      <div class="go">开始提词<svg class="clap"><use href="#clap"/></svg></div>
+    </div>
+
+    <svg class="deco" style="left:-14px;top:20px;width:11px;height:11px;color:#4A3B32;opacity:.4"><use href="#star4"/></svg>
+    <svg class="deco paw" style="left:-9px;top:52px;width:15px;height:15px;transform:rotate(-18deg)"><use href="#paw"/></svg>
+    <svg class="deco paw" style="left:22px;bottom:-8px;width:17px;height:17px;transform:rotate(8deg)"><use href="#paw"/></svg>
+    <svg class="deco paw" style="right:14px;bottom:54px;width:13px;height:13px;transform:rotate(24deg);opacity:.75"><use href="#paw"/></svg>
+  </div>
+
+  <!-- 页签 -->
+  <div class="tabs">
+    <div class="tab on">全部 <span class="n">5</span></div>
+    <div class="tab">拆分台本 <span class="n">3</span></div>
+    <div class="tab">单篇 <span class="n">2</span></div>
+  </div>
+
+  <!-- 分组卡 -->
+  <div class="group hand">
+    <div class="g-head">
+      <div class="g-name">短剧《归期》拆分</div>
+      <div class="g-count">3 篇</div>
+    </div>
+    <div class="g-hr"></div>
+
+    <div class="item">
+      <div class="i-main">
+        <div class="i-t">第一集 归期</div>
+        <div class="i-p">第一场 办公室 日 林晚：小陈，这份报表今天必须发出去，客户那边已经催了两遍。</div>
+      </div>
+      <div class="i-btn">提词</div>
+    </div>
+    <div class="item">
+      <div class="i-main">
+        <div class="i-t">第二集 旧账</div>
+        <div class="i-p">第一场 办公室 日 林晚：小陈，这份报表今天必须发出去，客户那边已经催了两遍。</div>
+      </div>
+      <div class="i-btn">提词</div>
+    </div>
+    <div class="item">
+      <div class="i-main">
+        <div class="i-t">第三集 门缝</div>
+        <div class="i-p">第一场 办公室 日 林晚：小陈，这份报表今天必须发出去，客户那边已经催了两遍。</div>
+      </div>
+      <div class="i-btn">提词</div>
+    </div>
+
+    <svg class="deco paw" style="right:-10px;top:16px;width:16px;height:16px;transform:rotate(16deg);opacity:.8"><use href="#paw"/></svg>
+    <svg class="deco" style="right:14px;top:40px;width:7px;height:7px;border-radius:50%;background:#4A3B32;opacity:.3"></svg>
+    <svg class="deco" style="left:-8px;top:150px;width:9px;height:9px;color:#4A3B32;opacity:.28"><use href="#star4"/></svg>
+  </div>
+
+  <div class="more">
+    <svg class="sleep"><use href="#cat-sleep"/></svg>
+    ＋ 再新建一篇
+    <svg class="deco clip" style="color:#4A3B32;opacity:.75"><use href="#clip"/></svg>
+  </div>
+
+  <div class="foot">
+    <div><svg class="smile" style="width:15px;height:15px"><use href="#smile"/></svg>长按台本可画贴 · 本机保存，不上云端</div>
+    <div>v1.1.0 · © 2026 宝哥 · 更新于 2026.10.29</div>
+  </div>
+</div>
+
+
+<!-- ═════════════ 2. 编辑页 ═════════════ -->
+<div class="screen edit-screen">
+  <div class="nav">
+    <div class="b">‹ 返回</div>
+    <div class="t">编辑台本</div>
+    <div class="a">清空</div>
+  </div>
+
+  <div class="ed">
+    <div class="ed-card hand">
+      <div class="ed-title">第一集 归期</div>
+      <div class="ed-stats"><span><b>119</b> 字</span><span><b>7</b> 句</span><span><b>2</b> 角色</span><span><b>约 1:02</b></span></div>
+      <div class="ed-hr"></div>
+      <div class="ed-text">第一场　办公室　日
+
+<span class="r">林晚：</span>小陈，这份报表今天必须发出去，客户那边已经催了两遍。
+<span class="r">小陈：</span>林姐，财务昨天才把数据给我，我今晚加班赶出来。
+<span class="r">林晚：</span>别今晚了，六点前放到我桌上。
+
+第二场　会议室　日
+
+<span class="r">林晚：</span>这个季度的数字对不上，你先别说话，从头讲。
+<span class="r">小陈：</span>第三周的差旅报销有两笔重复录了，我已经退回。
+<span class="r">林晚：</span>还有呢？
+<span class="r">小陈：</span>……还有一笔，我不确定该不该算进来。</div>
+      <div class="ed-tip">光标在第 5 行 · 点击台词可定位</div>
+      <svg class="deco" style="right:12px;top:14px;width:12px;height:12px;color:#4A3B32;opacity:.25"><use href="#star4"/></svg>
+    </div>
+
+    <div class="sec">角色高亮 · 2 个</div>
+    <div class="roles">
+      <div class="chip"><i class="dot" style="background:#FF7A6B"></i>林晚<span class="merge">合并</span></div>
+      <div class="chip"><i class="dot" style="background:#7EC8E3"></i>小陈<span class="merge">合并</span></div>
+    </div>
+  </div>
+
+  <div class="ed-bar">
+    <div class="btn">保存</div>
+    <div class="btn c">开始提词</div>
+  </div>
+</div>
+
+
+<!-- ═════════════ 3. 设置页 ═════════════ -->
+<div class="screen set-screen">
+  <div class="st">
+    <div class="st-nav">设置</div>
+
+    <div class="note">
+      <svg class="deco tape"><use href="#tape"/></svg>
+      <h4>设置已全部并入提词页</h4>
+      <p>速度、字号、行距、版心都在提词页的下拉面板里调，那里能一边调一边看效果。这页只留「去哪改」和版本信息。</p>
+    </div>
+
+    <div class="st-card">
+      <h5><i>01</i>去哪改</h5>
+      <div class="row"><span>速度 / 字号 / 行距 / 字距</span><span class="v">提词页 · 下拉面板 ›</span></div>
+      <div class="row"><span>对齐 / 配色 / 辅助线</span><span class="v">提词页 · 下拉面板 ›</span></div>
+      <div class="row"><span>横竖屏各存一套</span><span class="v">字号 · 行距 · 版心</span></div>
+    </div>
+
+    <div class="st-card">
+      <h5><i>02</i>关于</h5>
+      <div class="row"><span>版本</span><span class="v">v1.1.0</span></div>
+      <div class="row"><span>更新时间</span><span class="v">2026.10.29</span></div>
+      <div class="row"><span>台本数</span><span class="v">5 篇 / 595 字</span></div>
+    </div>
+
+    <div class="st-deco">
+      <svg><use href="#cat-sleep"/></svg>
+      <p>所有设置都在提词页，边调边看</p>
+    </div>
+
+    <div class="st-big">打开提词页 · 调设置</div>
+    <div class="st-foot">
+      <div>本机保存，不上云端 · 卸载会清空</div>
+      <div>© 2026 宝哥</div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═════════════ 4. 提词页 ═════════════ -->
+<div class="screen dark">
+  <div class="tp-clock">21:04</div>
+  <div class="tp-lines">
+    <div class="dim">第一场　办公室　日</div>
+    <div class="cur">林晚：小陈，这份报表</div>
+    <div>今天必须发出去，</div>
+    <div>客户那边已经催了两遍。</div>
+    <div>小陈：林姐，财务昨天</div>
+    <div>才把数据给我，我今晚</div>
+    <div class="dim">加班赶出来。</div>
+  </div>
+  <div class="tp-bar"><i></i></div>
+
+  <div class="sheet">
+    <div class="grip"></div>
+    <div class="sheet-head">
+      <div class="t">提词设置 · 竖屏</div>
+      <div class="d">完成</div>
+    </div>
+
+    <div class="grid4">
+      <div class="cell">
+        <div class="val tap">200</div>
+        <div class="steps"><div class="sbtn">−</div><div class="sbtn">＋</div></div>
+        <div class="trk"><div class="fill" style="height:23%"></div><div class="thumb" style="bottom:23%"></div></div>
+        <div class="lbl">速度<b>字/分</b></div>
+      </div>
+      <div class="cell">
+        <div class="val">38</div>
+        <div class="steps"><div class="sbtn">−</div><div class="sbtn">＋</div></div>
+        <div class="trk"><div class="fill" style="height:52%"></div><div class="thumb" style="bottom:52%"></div></div>
+        <div class="lbl">字号</div>
+      </div>
+      <div class="cell">
+        <div class="val">1.6</div>
+        <div class="steps"><div class="sbtn">−</div><div class="sbtn">＋</div></div>
+        <div class="trk"><div class="fill" style="height:62%"></div><div class="thumb" style="bottom:62%"></div></div>
+        <div class="lbl">行距</div>
+      </div>
+      <div class="cell">
+        <div class="val">1</div>
+        <div class="steps"><div class="sbtn">−</div><div class="sbtn">＋</div></div>
+        <div class="trk"><div class="fill" style="height:44%"></div><div class="thumb" style="bottom:44%"></div></div>
+        <div class="lbl">字距</div>
+      </div>
+    </div>
+
+    <div class="grid5">
+      <div class="tog"><svg viewBox="0 0 24 24" style="stroke-width:2.5"><path d="M8 4h5a4 4 0 0 1 0 8H8zM8 12h6a4 4 0 0 1 0 8H8z"/></svg>加粗</div>
+      <div class="tog on"><svg viewBox="0 0 24 24"><path d="M9 5v14M4.5 9.5L9 5l4.5 4.5M15 19V5M19.5 14.5L15 19l-4.5-4.5"/></svg>镜像</div>
+      <div class="tog"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14.5-4M20 14a8 8 0 0 1-14.5 4"/><path d="M18.5 2.5V7h-4.5M5.5 21.5V17H10"/></svg>循环</div>
+      <div class="tog on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2L19 19M19 5l-1.8 1.8M6.8 17.2L5 19"/></svg>补光</div>
+      <div class="tog"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>声控</div>
+    </div>
+
+    <div class="seg">
+      <div class="s">居中</div><div class="s on">左对齐</div><div class="s">配色 白</div><div class="s">辅助线</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

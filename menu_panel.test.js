@@ -361,10 +361,10 @@ console.log('\n══════ 菜单开合 / 退出 / 重置 ═════
   p.onResetSettings()
   step(200)
   ok('重置：改过的值确实变了（前置条件成立）', changed, `fontSize=${p.data.settings.fontSize}`)
-  ok('重置：字号回到默认 45', p.data.settings.fontSize === 45, `fontSize=${p.data.settings.fontSize}`)
-  ok('重置：速度回到默认 200', p.data.settings.speedCpm === 200, `speedCpm=${p.data.settings.speedCpm}`)
+  ok('重置：字号回到默认 38', p.data.settings.fontSize === 38, `fontSize=${p.data.settings.fontSize}`)
+  ok('重置：速度回到默认 180', p.data.settings.speedCpm === 180, `speedCpm=${p.data.settings.speedCpm}`)
   ok('重置：镜像/循环都关掉', p.data.settings.mirror === false && p.data.settings.loop === false, '')
-  ok('重置：排版立刻重算（不是等下次进页面）', p.data.fontSizePx === 45, `fontSizePx=${p.data.fontSizePx}`)
+  ok('重置：排版立刻重算（不是等下次进页面）', p.data.fontSizePx === 38, `fontSizePx=${p.data.fontSizePx}`)
 }
 
 console.log('\n══════ 滑块（竖 4 个 + 横 2 个） ══════')
@@ -375,26 +375,29 @@ const V_SLIDERS = [
   { id: 'vs-letterSpacing', key: 'letterSpacing' }
 ]
 for (const s of V_SLIDERS) {
+  // 2026-11-22：滑块改成「按下不改值 + 相对拖动」，所以这里必须真的 Move 一段，
+  // 不能再靠 touchstart 的绝对定位（那个行为已经按精度要求删掉了）。
   const p = fresh()
-  // 模拟轨道（真机上由 _cacheSliderRects 量出来）
   p._sliderRects[s.id] = { top: 100, height: 84, bottom: 184 }
   const before = p.data.settings[s.key]
-  // 先拖到轨道顶部（ratio=0）→ 数值应变大；letterSpacing 默认已是 0（最小），
-  // 所以统一用「拖到顶部」来验方向，而不是拖到底。
-  p.onVSliderStart({ currentTarget: { id: s.id }, touches: [{ clientY: 100 }] })
+  p.onVSliderStart({ currentTarget: { id: s.id }, touches: [{ clientY: 142 }] })
+  step(60)
+  p.onVSliderMove({ currentTarget: { id: s.id }, touches: [{ clientY: 102 }] })
   step(60)
   const atTop = p.data.settings[s.key]
   p.onVSliderEnd()
   step(60)
-  ok(`${s.id}：拖到顶部数值变大`, atTop > before, `${s.key} ${before} → ${atTop}`)
-  // 拖到底部必须是「变小」（竖滑块底=最小，与填充从下往上长一致）
+  ok(`${s.id}：往上拖数值变大`, atTop > before, `${s.key} ${before} → ${atTop}`)
+  // 往下拖必须是「变小」（竖滑块底=最小，与填充从下往上长一致）
   const p2 = fresh()
   p2._sliderRects[s.id] = { top: 100, height: 84, bottom: 184 }
-  p2.onVSliderStart({ currentTarget: { id: s.id }, touches: [{ clientY: 184 }] })
+  p2.onVSliderStart({ currentTarget: { id: s.id }, touches: [{ clientY: 142 }] })
+  step(60)
+  p2.onVSliderMove({ currentTarget: { id: s.id }, touches: [{ clientY: 182 }] })
   step(60)
   p2.onVSliderEnd()
   step(60)
-  ok(`${s.id}：拖到底部数值变小`, p2.data.settings[s.key] <= before,
+  ok(`${s.id}：往下拖数值变小`, p2.data.settings[s.key] <= before,
     `${s.key} ${before} → ${p2.data.settings[s.key]}`)
   const dataKey = { fontSize: 'fontSizePx', lineHeight: 'lineHeightPx', letterSpacing: 'letterSpacing' }[s.key]
   if (dataKey) {

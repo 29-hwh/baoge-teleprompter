@@ -1,4 +1,4 @@
-<view class="page" style="padding-top: {{navHeight}}px">
+<view class="page {{dark ? 'page--dark' : ''}}" style="padding-top: {{navHeight}}px">
   <!-- 自定义返回栏：原生返回无法拦截，这里用自定义按钮在退出时确认是否保存 -->
   <view class="ed-nav" style="padding-top: {{statusBarHeight}}px">
     <view class="ed-nav-inner">

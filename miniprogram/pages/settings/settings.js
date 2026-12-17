@@ -12,6 +12,7 @@
  */
 const store = require('../../engine/store.js')
 const util = require('../../utils/util.js')
+const remote = require('../../engine/remote.js')
 
 /** 「去哪改」静态指引：只读文案，不是控件，避免又长成第二个开关面板 */
 const GROUPS = [
@@ -27,11 +28,40 @@ Page({
   data: {
     version: '',
     total: 0,
-    groups: GROUPS
+    groups: GROUPS,
+    // 界面主题：跟随首页右上角的切换
+    dark: false,
+    // 遥控入口是否锁住（见 config.REMOTE_LOCKED）：锁住时入口压淡、点了只弹说明
+    remoteLocked: true
   },
 
   onLoad() {
-    this.setData({ version: this._version() })
+    this.setData({
+      version: this._version(),
+      remoteLocked: remote.isLocked ? remote.isLocked() : true
+    })
+  },
+
+  /**
+   * 遥控入口。
+   *
+   * 2026-11-26 起功能封存（通道方案未定：云托管 / 自建 / 蓝牙硬件），
+   * 入口保留但点不进去 —— 直接隐藏反而会让「以后要做」这件事无从体现，
+   * 而让人点进一个半成品配对页、里面没有一个通道能连通，更糟。
+   *
+   * 解锁只改 config.REMOTE_LOCKED = false，这里不用动。
+   */
+  onTapRemoteInfo() {
+    if (this.data.remoteLocked) {
+      wx.showModal({
+        title: '功能开发中',
+        content: '遥控通道方案还在确定（蓝牙/网络两种走法），暂时没有开放。开放后从这里直接进入配对页。',
+        showCancel: false,
+        confirmText: '知道了'
+      })
+      return
+    }
+    wx.navigateTo({ url: '/pages/remote/remote' })
   },
 
   onShow() {
@@ -42,6 +72,31 @@ Page({
       total = 0
     }
     this.setData({ total: total })
+    this._syncTheme()
+  },
+
+  /**
+   * 跟随全局主题，并同步系统导航栏配色。
+   * 本页用的是系统导航栏（非 custom），颜色只能靠 wx.setNavigationBarColor 改，
+   * 不同步的话会出现「内容黑、导航白」的割裂。
+   */
+  _syncTheme() {
+    const app = getApp()
+    const theme = app && typeof app.getTheme === 'function' ? app.getTheme() : 'light'
+    const dark = theme === 'dark'
+    if (this.data.dark !== dark) this.setData({ dark })
+    // 回弹区颜色（本页是系统导航栏，回弹区与导航栏要一致）
+    if (app && typeof app.applyWindowBg === 'function') app.applyWindowBg(theme)
+    if (typeof wx.setNavigationBarColor === 'function') {
+      try {
+        wx.setNavigationBarColor({
+          frontColor: dark ? '#ffffff' : '#000000',
+          backgroundColor: dark ? '#000000' : '#F2F2F7'
+        })
+      } catch (e) {
+        /* 部分基础库不支持，忽略 */
+      }
+    }
   },
 
   _version() {

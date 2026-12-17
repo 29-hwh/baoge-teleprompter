@@ -67,6 +67,10 @@
   padding-right: calc(16px + var(--safe-r, env(safe-area-inset-right, 0px)));
   /* 折叠时盒子自动长高，行与行不可能重叠 */
   overflow: visible;
+  /* 行高与最小高度由 .tp-lines 下发一次（--lh），不再每行写内联样式。
+     min-height 而不是 height：角色名过长折行时盒子自己撑开，不会压到下一行。 */
+  min-height: var(--lh, 0px);
+  line-height: var(--lh, 1.6);
 }
 
 /* 对齐两档（居中 / 左对齐）。
@@ -87,10 +91,26 @@
   transition: opacity 0.18s ease;
 }
 
-/* 超长稿降级：整篇合成 1 个纯文本块，保留换行 */
+/* 超长稿降级：整篇合成 1 个纯文本块，保留换行。
+   必须把 .tp-line 的「单行行高」覆盖掉 —— 一篇几千字塞在一个盒子里，
+   要是套上 --lh（等于单行行高，通常 60–80px），整块会被撑成几万 px。 */
 .tp-blob-line {
   white-space: pre-wrap;
   overflow: visible;
+  min-height: 0;
+  line-height: 1.6;
+}
+
+/* 字号 / 字距同样只下发一次，子元素继承变量 */
+.tp-role,
+.tp-body {
+  font-size: var(--fs, 45px);
+  letter-spacing: var(--ls, 0px);
+}
+
+/* 加粗是全局设置，挂一个 class 比每行内联 font-weight 便宜 */
+.tp-lines--bold .tp-body {
+  font-weight: 700;
 }
 
 .tp-blob {
@@ -100,6 +120,12 @@
 /* 聚焦模式：只留当前行前后一行 */
 .tp-dim {
   opacity: 0.28;
+}
+
+/* 空台词行（如「老公（画外）：」后面没有台词）：保留原文与行高，仅提词时弱化为灰字，
+   避免被误当成要念的台词。opacity 而非固定灰值，任何文字/背景配色下都自然变淡。 */
+.tp-line--empty-role {
+  opacity: 0.42;
 }
 
 /* ── 指示线 ── */
@@ -181,9 +207,15 @@
   right: 0;
   bottom: 0;
   width: 3px;
+  /* 高度用 scaleY 而不是 height：
+     改 height 每帧都要重新布局（虽然只是这个绝对定位条），
+     拖拽时和主内容的 transform 抢同一帧的排版预算；scaleY 只走合成，不重排。 */
+  height: 100%;
+  transform-origin: bottom center;
+  transform: scaleY(0);
   background: #ff5252;
   border-radius: 2px;
-  transition: height 0.18s linear;
+  transition: transform 0.18s linear;
 }
 
 /* ── 右下角圆钮 ── */
@@ -415,9 +447,32 @@
   text-align: center;
 }
 
-/* 竖滑块占两行（浅纸 .slider 同款） */
+/* 竖滑块占两行（浅纸 .slider 同款）。
+ *
+ * 2026-11-22 试过拉到 span 3（行程 94→166px），精度是更好，
+ * 但四个滑块会把菜单首屏整个占满，其他功能全被挤到第二屏 —— 不划算。
+ * 改成「不动布局，只改映射」：速度与字号走档位制（timeline.SPEED_STEPS /
+ * settings.FONT_STEPS），94px 行程下约 3px 一档，
+ * 手指抬起的 1–2px 抖动不会再改值；行距/字距本来 step 就粗，够用。 */
 .tp-slider {
   grid-row: span 2;
+}
+
+/* 拖动中：数值放大加粗。
+   滑块一档只有几 px，光靠轨道位置看不出「到底走没走」，把数字撑大最直接。 */
+.tp-cell.is-dragging .tp-cell-val {
+  /* 12 → 14 而不是 15：15px 时行盒 16.5px，会顶到 top:18 的步进按钮上。
+     14px 行盒 15.4px，正好留出 2px。放大只是「看得清」，真正提示拖动的是红色。 */
+  top: 1px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #c62828;
+}
+
+/* 拖动时收起虚线下划线：它表示「这里可以点」，而拖动中不点它，
+   留着只会和放大后的数字抢注意力，还会被按钮压住。 */
+.tp-cell.is-dragging .tp-val-tap {
+  border-bottom-color: transparent;
 }
 
 /* 宽控件占两列 */
@@ -434,9 +489,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 6px;
+  bottom: 2px;
   font-size: 8px;
-  line-height: 1.2;
+  line-height: 1.1;
   color: rgba(0, 0, 0, 0.42);
   pointer-events: none;
 }
@@ -445,11 +500,12 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 5px;
-  font-size: 11px;
-  line-height: 1.2;
+  top: 2px;
+  font-size: 12px;
+  line-height: 1.1;
   color: #333333;
-  font-weight: 500;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
@@ -459,47 +515,81 @@
   margin-left: 1px;
 }
 
-/* 引擎实际速度读数（只出现在速度格）：标签上方那一行小字。
-   用途是自证 —— 数字调了、px/s 没变 → 断在换算；px/s 变了但画面不变 → 断在引擎。
-   纯展示，不接收触摸，避免把滑块的拖动吃掉。 */
-.tp-cell-px {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 22px;
-  font-size: 7px;
-  line-height: 1;
-  letter-spacing: -0.2px;
-  color: rgba(0, 0, 0, 0.3);
-  pointer-events: none;
-}
-
 /* 可点的数值：继承了 .tp-cell-val 的 pointer-events:none，这里要放开。
    z-index 必须高于 .tp-vhit（2），否则会被命中区盖住、点了变成拖滑块。 */
+/* 可点的数值（点它切单位 / 切指示线显隐）。
+ * 不再用红色标「可点」：红色现在专给「正在拖动」，两个语义挤一个颜色就都不明显了。
+ * 改用虚线下划线 —— 印刷品里「有下划线＝可操作」本来就成立，也不占地方。 */
 .tp-val-tap {
   pointer-events: auto;
   z-index: 3;
-  color: #c62828;
-  font-weight: 600;
+  color: #2b2b2b;
+  /* 下划线要贴着字走。.tp-cell-val 是 left:0/right:0 的整行盒子，
+     直接加 border-bottom 会变成一条横贯整格的线（像分隔线，不像可点）。 */
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 0 3px 1px;
+  border-bottom: 1px dashed rgba(0, 0, 0, 0.28);
 }
 
 /* 竖滑块 */
-/* 命中区：只覆盖轨道上下这一段，不抢「数值区」的点击
+/* 命中区：就是轨道那个盒子（见 .tp-vhit），不抢数值区与步进按钮的点击
    （数值区要留给「切单位 / 切显隐」，整格 catchtouchstart 会把它吃掉） */
+/* −/+ 步进：滑块解决「大概多少」，步进解决「就是这个数」。
+ * 滑块一档 3.6px，手指再怎么稳也停不到 ±0 档；按钮永远只走一档，是这个尺寸下唯一
+ * 能做「精确输入」的手段（iOS 的做法也是 slider + stepper 配对）。
+ * 22×20 的视觉尺寸偏小，但格子只有 60 宽，两个按钮并排已占满；长按可连发。 */
+.tp-step {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 18px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  z-index: 3;
+}
+
+.tp-step-btn {
+  width: 22px;
+  height: 19px;
+  line-height: 17px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  color: #3a3a3a;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.tp-step-btn:active {
+  background: rgba(0, 0, 0, 0.1);
+  border-color: rgba(0, 0, 0, 0.28);
+}
+
+/* 命中区必须**就是轨道那个盒子**。
+ * 以前命中区 top:20/bottom:18（94px），里面的轨道又让了 26/22（只剩 46px）：
+ * 手指走 94px、拇指走 46px —— 差 2 倍。用户看到的是「拇指永远追不上手指」，
+ * 报出来的感受就是「不精准、还一跳一跳」。
+ * 现在两者同一个盒子：手指走 1px，拇指也走 1px。 */
 .tp-vhit {
   position: absolute;
   left: 0;
   right: 0;
-  top: 20px;
-  bottom: 18px;
+  top: 44px;
+  bottom: 22px;
   z-index: 2;
 }
 
 .tp-vtrack {
   position: absolute;
   left: 50%;
-  top: 26px;
-  bottom: 22px;
+  top: 0;
+  bottom: 0;
   width: 4px;
   margin-left: -2px;
   background: rgba(0, 0, 0, 0.12);
@@ -871,4 +961,419 @@
     height: 40px;
     line-height: 40px;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   深色模式下的设置抽屉（2026-11-23）
+   ──────────────────────────────────────────────────────────────────────
+   抽屉原来是浅灰纸面（#efefef 底 + #ddd 格子），白天没问题，
+   但夜里看稿时一拉开就是一整屏亮面 —— 眼睛要先「适应」一下才看得清字，
+   这就是用户说的「那个板块太亮」。
+
+   这里整套换成 iOS 深色分组色：底 #1C1C1E / 格 #2C2C2E / 次字 #AEAEB2。
+   ⚠️ 台词区不跟着变：它是「配色方案」（经典 / 护眼 / 白底）决定的，
+   属于看稿需求，和界面明暗是两件事，绝不能因为切了夜间就把台词刷黑。
+
+   只覆盖颜色，不动任何尺寸 —— 抽屉的几何是调过三轮的，
+   高度、格子、滑块命中区都不能碰。
+   ══════════════════════════════════════════════════════════════════════ */
+.tp-sheet--dark {
+  background: #1C1C1E;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+}
+
+/* 横屏抽屉原来自带一层浅灰外阴影，深色下会露出一圈白边 */
+.tp-sheet--dark.tp-sheet--land {
+  box-shadow: -5px 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.tp-sheet--dark .tp-sheet-head {
+  background: #2C2C2E;
+  border-bottom-color: rgba(84, 84, 88, 0.55);
+}
+
+.tp-sheet--dark .tp-sheet-title {
+  color: #8E8E93;
+}
+
+.tp-sheet--dark .tp-head-btn {
+  color: #E5E5EA;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.tp-sheet--dark .tp-head-close {
+  color: #AEAEB2;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tp-sheet--dark .tp-sheet-body {
+  background: #1C1C1E;
+}
+
+/* 格子：从 #ddd 浅块换成 iOS 深色分组块 */
+.tp-sheet--dark .tp-cell {
+  background: #2C2C2E;
+}
+
+.tp-sheet--dark .tp-cell-label {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* 数值默认是深红 #c62828，深底上几乎看不见，换亮一档的红 */
+.tp-sheet--dark .tp-cell-val {
+  color: #FF6B6B;
+}
+
+.tp-sheet--dark .tp-val-tap {
+  border-bottom-color: rgba(255, 255, 255, 0.22);
+}
+
+.tp-sheet--dark .tp-step-btn {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.10);
+  color: #EDEDED;
+}
+
+.tp-sheet--dark .tp-step-btn:active {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+/* 轨道 / 拇指：黑底上的黑轨道会彻底消失，必须提亮 */
+.tp-sheet--dark .tp-vtrack,
+.tp-sheet--dark .tp-htrack,
+.tp-sheet--dark .tp-hslider .tp-htrack {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.tp-sheet--dark .tp-vthumb,
+.tp-sheet--dark .tp-hthumb {
+  background: #F2F2F7;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+/* 分段（对齐 / 单位 一类的小药丸） */
+.tp-sheet--dark .tp-seg {
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.tp-sheet--dark .tp-seg.is-on {
+  background: #ff5252;
+  color: #FFFFFF;
+}
+
+/* 开关圆点 */
+.tp-sheet--dark .tp-dot {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+}
+
+/* 底部一排文字按钮（重置 / 恢复默认 等） */
+.tp-sheet--dark .tp-foot-btn {
+  color: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* 警示条：橙底在深色下过亮，降低不透明度、字提亮 */
+.tp-sheet--dark .tp-warn {
+  background: rgba(255, 152, 0, 0.16);
+  color: #FFB454;
+}
+
+/* 调色盘：原本是纯白浮层，夜里像一块灯牌 */
+.tp-sheet--dark .tp-palette {
+  background: #2C2C2E;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+.tp-sheet--dark .tp-palette-title {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.tp-sheet--dark .tp-swatch,
+.tp-sheet--dark .tp-palette-dot {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   控制栏收起态（2026-11-23）
+   ──────────────────────────────────────────────────────────────────────
+   单击屏幕切换：时钟 / 右侧进度条 / 右下 ☰ 一起淡出。
+   用 opacity + pointer-events 而不是 display:none ——
+   display 会触发布局，收放时整页重排；opacity 只走合成层，低端机也稳。
+   ══════════════════════════════════════════════════════════════════════ */
+.tp-clock,
+.tp-progress,
+.tp-fab {
+  transition: opacity 0.18s ease;
+}
+
+.tp-chrome-off {
+  opacity: 0;
+  /* 收起后不能挡住「点一下唤回来」的手势 */
+  pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏 / 电脑端（2026-11-23）
+   ──────────────────────────────────────────────────────────────────────
+   提词页的字号本来就是 px（不是 rpx），所以窗口拉大后字不会跟着放大 ——
+   真正的问题是**行长**：1440px 的窗口里，一行台词能排到 60 多个字，
+   眼睛从行尾跳回行首会丢行，这是读稿最忌讳的。
+
+   所以大屏上只做两件事：
+     1) 台词列限宽 980px 居中（约 25–30 个汉字一行，和印刷品的安全行长一致）；
+     2) 右侧进度条跟着贴到文字列边上，不然它在窗口最右边，离台词半米远。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .tp-content {
+    padding-left: calc((100% - 980px) / 2);
+    padding-right: calc((100% - 980px) / 2);
+  }
+
+  .tp-progress {
+    right: calc((100% - 1004px) / 2);
+  }
+
+  /*
+   * 指示线（红线）：手机上它贯穿全屏没问题，因为屏宽就是文字宽；
+   * 1440 屏上它会从最左一路划到最右，穿过两大片空白，看着像一道裂缝。
+   * 宽屏下把它收进文字列 —— 它本来就是「眼睛落在哪一行」的尺子，
+   * 尺子该和字一样宽。
+   */
+  .tp-cue {
+    left: calc((100% - 980px) / 2);
+    right: calc((100% - 980px) / 2);
+  }
+
+  /* 桌上的显示器看，12px 的时钟太小；提词时扫一眼要看得清 */
+  .tp-clock {
+    font-size: 15px;
+    letter-spacing: 1.6px;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  /* 桌面鼠标目标可以稍大一点，44px 是手机拇指的下限，不是鼠标的下限 */
+  .tp-fab {
+    width: 52px;
+    height: 52px;
+    /* 安全区不能丢：iPad 横屏 / 带鱼屏的圆角边仍要避开 */
+    right: calc(var(--safe-r, 0px) + 22px);
+    bottom: calc(var(--safe-b, 0px) + 22px);
+  }
+
+  /* 设置抽屉：底部一块居中面板，不横贯整个窗口 */
+  .tp-sheet {
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    max-width: 560px;
+    height: 620px;
+  }
+
+  /* 横屏抽屉原本贴右，限宽后仍然贴右（不是居中） */
+  .tp-sheet--land {
+    left: auto;
+    right: 0;
+    margin: 0;
+    max-width: 460px;
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏字号（2026-11-23 自动生成，勿手改）
+   ──────────────────────────────────────────────────────────────────────
+   换算口径：px = rpx × 0.56，下限 12px。
+   为什么不是 ÷2：÷2 得到的是「手机上的物理观感」，但电脑端内容列有 980px 宽，
+   同样的 px 会显得偏小；×0.56 比 ÷2 大 12%，再加 12px 下限，
+   辅助小字（10–11px）才不会糊成一片。
+   新增控件只要用 rpx 写字号，重新跑一次生成脚本即可兜住。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .tp-guide-title { font-size: 17.9px; }
+  .tp-guide-sub { font-size: 12.3px; }
+  .tp-guide-num { font-size: 12.3px; }
+  .tp-guide-b { font-size: 14.6px; }
+  .tp-guide-d { font-size: 12.9px; }
+  .tp-guide-btn { font-size: 15.7px; }
+}
+
+/* ==========================================================================
+   排练：视角面板 / 遮挡占位 / 单句大字卡（2026-11-30）
+   ========================================================================== */
+
+/* 被遮挡的部分：隐藏但**保留布局**。
+   不能用 display:none 或直接截断字符串 —— 那会改变这一行的换行数，
+   行高跟着变，整个滚动地形图位移，一开遮挡进度就跳。
+   visibility:hidden 的元素仍然占宽占高，换行位置与原文完全一致。 */
+.tp-masked-rest {
+  visibility: hidden;
+}
+
+/* 「值 + 标签」型格子（视角 / 我演 / 遮挡 / 灵敏 / 停顿）：
+   这类格子没有 dot，值要落在视觉中心偏上，和旁边的开关格子并排时不至于贴顶。 */
+.tp-cell--value .tp-cell-val {
+  top: 50%;
+  transform: translateY(-58%);
+  font-size: 13px;
+}
+
+/* ── 视角面板 ── */
+.tp-palette--roles {
+  padding-bottom: 10px;
+}
+
+.tp-pick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.tp-pick {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid transparent;
+}
+
+.tp-pick.is-on {
+  background: rgba(0, 0, 0, 0.09);
+  border-color: rgba(0, 0, 0, 0.28);
+}
+
+.tp-pick-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  /* 未选中压暗：浅色底上光靠边框区分不够清楚 */
+  opacity: 0.32;
+}
+
+.tp-pick.is-on .tp-pick-dot {
+  opacity: 1;
+}
+
+.tp-pick-name {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.6);
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-pick.is-on .tp-pick-name {
+  color: #111111;
+  font-weight: 600;
+}
+
+.tp-pick-empty {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.4);
+  padding: 4px 2px;
+}
+
+.tp-palette-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tp-palette-btn {
+  flex: 1;
+  height: 34px;
+  line-height: 34px;
+  text-align: center;
+  font-size: 12.5px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(0, 0, 0, 0.72);
+}
+
+.tp-palette-btn--main {
+  background: #1c1c1e;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* ── 单句大字卡 ──
+   z-index 必须高过抽屉(300)与遮罩(310)：这是「举给对面看」的层，
+   抽屉若还开着也不能盖住它。纯色背景，不用投影/模糊，低端机也不掉帧。 */
+.tp-card {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  /* 必须不透明：这是「举给对面演员看」的层，半透明会让底下的台词透出来，
+     对方同时看到两套字，反而更乱。 */
+  background: #000000;
+}
+
+.tp-card-role {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+  letter-spacing: 0.5px;
+}
+
+.tp-card-text {
+  color: #ffffff;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  word-break: break-word;
+}
+
+.tp-card-tip {
+  position: absolute;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ── 深色抽屉下的视角面板 ── */
+.tp-sheet--dark .tp-pick {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+}
+
+.tp-sheet--dark .tp-pick.is-on {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.tp-sheet--dark .tp-pick-name {
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.tp-sheet--dark .tp-pick.is-on .tp-pick-name {
+  color: #ffffff;
+}
+
+.tp-sheet--dark .tp-pick-empty {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.tp-sheet--dark .tp-palette-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tp-sheet--dark .tp-palette-btn--main {
+  background: #f2f2f7;
+  color: #000000;
 }

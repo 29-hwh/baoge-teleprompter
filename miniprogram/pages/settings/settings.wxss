@@ -73,3 +73,197 @@
 .safe-bottom {
   height: calc(20rpx + env(safe-area-inset-bottom));
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   2026-11-23 · 苹果风浅色 + 深色跟随
+   ──────────────────────────────────────────────────────────────────────
+   本页原来跟着 app.wxss 的深色主题走，而导航栏是系统白 —— 内容黑、导航白，
+   本来就不协调。现在改成浅色为基准，深色模式由 .container--dark 反转。
+   ══════════════════════════════════════════════════════════════════════ */
+page {
+  --bg: #F2F2F7;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F2F2F7;
+  --text: #000000;
+  --text-secondary: #3C3C43;
+  --text-tertiary: #8A8A8E;
+  --border: rgba(60, 60, 67, 0.13);
+  --border-strong: rgba(60, 60, 67, 0.24);
+  --accent: #0A84FF;
+  --danger: #FF3B30;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container {
+  background: var(--bg);
+}
+
+/* 说明条：红 → 蓝，和其他页面一个强调色 */
+.hint-bar {
+  background: rgba(10, 132, 255, 0.08);
+  border: 1rpx solid rgba(10, 132, 255, 0.22);
+  border-radius: 24rpx;
+}
+
+.hint-title {
+  color: var(--accent);
+}
+
+.group-title {
+  letter-spacing: 0.4rpx;
+}
+
+.group-card {
+  border-radius: 28rpx;
+  box-shadow: 0 1rpx 3rpx rgba(0, 0, 0, 0.04);
+}
+
+.line-sep {
+  background: var(--border);
+}
+
+.container--dark {
+  --bg: #000000;
+  --bg-card: #1C1C1E;
+  --bg-elevated: #1C1C1E;
+  --text: #FFFFFF;
+  --text-secondary: #AEAEB2;
+  --text-tertiary: #8E8E93;
+  --border: rgba(84, 84, 88, 0.55);
+  --accent: #0A84FF;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container--dark .hint-bar {
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.30);
+}
+
+.container--dark .group-card {
+  box-shadow: none;
+}
+
+/* 按钮圆角与其他页统一 */
+.btn {
+  border-radius: 30rpx;
+  border: none;
+  background: #FFFFFF;
+  color: #000000;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 12rpx 26rpx -12rpx rgba(10, 132, 255, 0.55);
+}
+
+.container--dark .btn {
+  background: #1C1C1E;
+  color: #FFFFFF;
+}
+
+.container--dark .btn-primary {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+/* 分隔线在浅色 1rpx 容易被设备像素吃掉，给 2rpx */
+.line-sep {
+  height: 2rpx;
+}
+
+/* 功能预告里的「开发中」小标 + 整行按压反馈 */
+/* 锁住的入口：整体压淡，但仍可读 —— 是「预告」不是「坏掉」。
+   刻意不用 display:none：用户看得见「以后会有遥控」，比凭空消失更让人安心。 */
+.line--locked .line-label,
+.line--locked .line-value {
+  color: var(--text-tertiary);
+}
+
+.line--locked .line-tag {
+  color: var(--text-tertiary);
+  background: rgba(120, 120, 128, 0.14);
+}
+
+.line-tag {
+  display: inline-block;
+  margin-left: 10rpx;
+  padding: 2rpx 10rpx;
+  font-size: 19rpx;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--accent);
+  background: rgba(10, 132, 255, 0.12);
+  border-radius: 8rpx;
+  vertical-align: 2rpx;
+}
+
+.line-press {
+  background: rgba(120, 120, 128, 0.08);
+}
+
+/* 大屏 / 电脑端：内容列限宽居中，字号换 px（rpx ÷ 2 ≈ 手机观感） */
+@media (min-width: 600px) {
+  .container {
+    max-width: 620px;
+    margin: 0 auto;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .hint-title { font-size: 13.5px; }
+  .hint-sub { font-size: 11.5px; }
+  .group-title { font-size: 12px; }
+
+  .line { padding: 12px 14px; }
+  .line-label { font-size: 14px; }
+  .line-value { font-size: 12.5px; }
+  .line-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; }
+
+  .btn {
+    font-size: 15px;
+    height: 44px;
+    line-height: 44px;
+    border-radius: 15px;
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏字号（2026-11-23，按 rpx÷2 自动换算）
+   ──────────────────────────────────────────────────────────────────────
+   本页所有 rpx 字号都在这儿统一钉回「手机上的观感」。
+   手写容易漏，这份是从上面的规则里机械换算出来的：
+   750rpx 设计稿里 1rpx = 0.5px，所以把每个 rpx 值除以 2 即可。
+   以后新增控件只要用 rpx 写字号，这层也会自动兜住（前提是重新生成）。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .hint-title { font-size: 13.5px; }
+  .hint-sub { font-size: 11.5px; }
+  .group-title { font-size: 12.0px; }
+  .line-label { font-size: 14.0px; }
+  .line-value { font-size: 12.5px; }
+  /* 功能预告里的「开发中」小标 + 整行按压反馈 */ .line-tag { font-size: 9.5px; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏字号（2026-11-23 自动生成，勿手改）
+   ──────────────────────────────────────────────────────────────────────
+   换算口径：px = rpx × 0.56，下限 12px。
+   为什么不是 ÷2：÷2 得到的是「手机上的物理观感」，但电脑端内容列有 980px 宽，
+   同样的 px 会显得偏小；×0.56 比 ÷2 大 12%，再加 12px 下限，
+   辅助小字（10–11px）才不会糊成一片。
+   新增控件只要用 rpx 写字号，重新跑一次生成脚本即可兜住。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .hint-title { font-size: 15.1px; }
+  .hint-sub { font-size: 12.9px; }
+  .group-title { font-size: 13.4px; }
+  .line-label { font-size: 15.7px; }
+  .line-value { font-size: 14.0px; }
+  /* 功能预告里的「开发中」小标 + 整行按压反馈 */ .line-tag { font-size: 12px; }
+}

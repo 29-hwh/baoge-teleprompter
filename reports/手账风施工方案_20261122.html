@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手账风 · 复刻规格与施工方案 v2</title>
+<style>
+  :root{
+    --paper:#FAF6EE; --ink:#4A3B32; --ink2:#7A6A60; --ink3:#A2948A;
+    --line:#D8CFC2; --yellow:#FFE066; --coral:#FF7A6B;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;padding:0 0 80px;color:var(--ink);
+    background-color:var(--paper);
+    background-image:radial-gradient(#E4DCCD 1.4px, transparent 1.5px);
+    background-size:17px 17px;
+    font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+    font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:0 28px;}
+  header{padding:54px 0 30px;}
+  .kick{display:inline-flex;align-items:center;height:28px;padding:0 13px;background:var(--coral);
+    color:#fff;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:1px;
+    transform:rotate(-2deg);box-shadow:2px 2px 0 rgba(74,59,50,.16);}
+  h1{font-size:36px;line-height:1.28;margin:18px 0 10px;letter-spacing:.5px;font-weight:800;}
+  .sub{color:var(--ink2);font-size:14px;margin:0;}
+  .meta{margin-top:16px;font-size:12px;color:var(--ink3);}
+  .meta b{color:var(--ink2);font-weight:600;}
+  h2{font-size:17px;margin:44px 0 14px;padding-bottom:9px;border-bottom:2px solid var(--ink);
+     display:flex;align-items:baseline;gap:12px;}
+  h2 .no{font-size:11px;letter-spacing:1.2px;color:var(--ink3);font-weight:700;}
+  h3{font-size:14.5px;margin:24px 0 9px;}
+  p{margin:9px 0;color:#57483F;}
+  ul,ol{margin:9px 0;padding-left:21px;}
+  li{margin:4px 0;color:#57483F;}
+  code{background:#F1EADD;padding:1px 6px;border-radius:4px;
+    font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12.3px;color:#6B4A34;}
+  .card{background:#fff;border:2px solid var(--ink);border-radius:15px;padding:18px 20px;
+    margin:16px 0;box-shadow:3px 4px 0 rgba(74,59,50,.10);}
+  .note{background:#FFF1EC;border:2px solid #F3CDC2;border-radius:13px;padding:15px 17px;margin:18px 0;
+    box-shadow:2px 3px 0 rgba(243,205,194,.55);}
+  .note p{margin:4px 0;color:#7B6157;font-size:13.5px;}
+  .note b{color:#B9563F;}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;background:#fff;
+    border:2px solid var(--ink);border-radius:11px;overflow:hidden;}
+  th{background:#F3ECE0;text-align:left;padding:9px 11px;font-weight:700;font-size:12px;
+     border-bottom:2px solid var(--ink);}
+  td{padding:9px 11px;border-bottom:1.5px dashed var(--line);vertical-align:top;color:#57483F;}
+  tr:last-child td{border-bottom:none;}
+  td b{color:var(--ink);}
+  .num{font-variant-numeric:tabular-nums;font-family:'SF Mono',Menlo,monospace;font-size:12px;}
+  .shots{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:18px 0 6px;align-items:stretch;}
+  .shot{background:#fff;border:2px solid var(--ink);border-radius:13px;padding:8px;
+    box-shadow:3px 3px 0 rgba(74,59,50,.11);display:flex;flex-direction:column;height:100%;}
+  .shot img{display:block;width:100%;height:auto;border-radius:7px;margin-bottom:auto;}
+  .shot figcaption{font-size:11px;color:var(--ink2);text-align:center;padding-top:7px;line-height:1.5;}
+  figure{margin:0;}
+  .spec{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0;}
+  .spec div{background:#fff;border:2px solid var(--ink);border-radius:12px;padding:13px 15px;
+    box-shadow:2px 2px 0 rgba(74,59,50,.1);}
+  .spec b{display:block;font-size:13px;margin-bottom:5px;}
+  .spec span{font-size:12px;color:var(--ink2);line-height:1.6;display:block;}
+  .phase{background:#fff;border:2px solid var(--ink);border-radius:15px;margin:14px 0;
+    box-shadow:3px 4px 0 rgba(74,59,50,.11);overflow:hidden;}
+  .ph{display:flex;align-items:center;gap:11px;padding:12px 17px;background:#FFF6DA;
+    border-bottom:2px solid var(--ink);}
+  .ph .tag{flex:none;height:23px;padding:0 9px;border-radius:6px;background:var(--ink);color:#FFE066;
+    font-size:10.5px;font-weight:700;letter-spacing:.6px;display:flex;align-items:center;}
+  .ph .t{font-size:14.5px;font-weight:800;}
+  .ph .d{margin-left:auto;font-size:11.5px;color:var(--ink2);}
+  .pb{padding:12px 17px 14px;}
+  .pb li{font-size:13px;}
+  .files{font-size:11.5px;color:var(--ink2);margin-top:7px;font-family:'SF Mono',Menlo,monospace;
+    background:#F7F1E6;padding:6px 9px;border-radius:6px;}
+  footer{margin-top:46px;padding-top:16px;border-top:2px solid var(--ink);
+    font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kick">复刻规格 · v2</div>
+  <h1>手账风 · 照着这张样图还原</h1>
+  <p class="sub">每一层的数值、每个贴纸的画法、每颗星的位置都写成可执行参数；四页改造顺序与验收标准在后半段。</p>
+  <div class="meta">基准 <b>iPhone 15 · 393×852 @2x</b> ｜ 样稿源码 <b>reports/mockup/style_mockup.html</b> ｜ 状态 <b>仅规格，未改小程序代码</b></div>
+</header>
+
+<h2><span class="no">01 / RESULT</span>先看结果</h2>
+<div class="shots">
+  <figure class="shot"><img src="mockup/01_home.png" alt="首页"><figcaption>① 首页</figcaption></figure>
+  <figure class="shot"><img src="mockup/02_edit.png" alt="编辑页"><figcaption>② 编辑页</figcaption></figure>
+  <figure class="shot"><img src="mockup/03_settings.png" alt="设置页"><figcaption>③ 设置页</figcaption></figure>
+  <figure class="shot"><img src="mockup/04_teleprompter.png" alt="提词页"><figcaption>④ 提词抽屉</figcaption></figure>
+</div>
+
+<h2><span class="no">02 / TOKENS</span>令牌：只有 12 个数</h2>
+<table>
+  <thead><tr><th style="width:22%">名</th><th style="width:30%">值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><b>纸底</b></td><td class="num">#FAF6EE</td><td>全站页面底。不用纯白，白只留给卡片</td></tr>
+    <tr><td><b>点阵</b></td><td class="num">#E2D9C8 / 1.4px / 17px</td><td><code>radial-gradient(色 1.4px, transparent 1.5px)</code>，格距 17px</td></tr>
+    <tr><td><b>主描边</b></td><td class="num">2px solid #4A3B32</td><td>卡片、按钮、胶囊、色块，全部同一支笔</td></tr>
+    <tr><td><b>主文字</b></td><td class="num">#4A3B32</td><td>大标题再压深一档 <code>#3F322A</code></td></tr>
+    <tr><td><b>次文字</b></td><td class="num">#6B5A4E / #8C7B70</td><td>正文段用前者，标注用后者</td></tr>
+    <tr><td><b>虚线</b></td><td class="num">2px dashed #D6CBBA</td><td>卡片内分隔，比描边细一档、浅一档</td></tr>
+    <tr><td><b>奶油黄</b></td><td class="num">#FFE066</td><td>填色；边框用 <code>#E8C64B</code>（黄底压黄边会糊）</td></tr>
+    <tr><td><b>珊瑚粉</b></td><td class="num">#FF7A6B</td><td>只给主 CTA 与"最近在改"标签</td></tr>
+    <tr><td><b>纸胶带</b></td><td class="num">#B8D8E8 / #A6CBDD</td><td>主色 + 斜纹色，整体透明度 .82</td></tr>
+    <tr><td><b>卡片圆角</b></td><td class="num">20px</td><td>按钮 13 / 胶囊 999 / 小控件 11</td></tr>
+    <tr><td><b>硬阴影</b></td><td class="num">2px 3px 0 rgba(74,59,50,.10)</td><td>0 模糊。这是"贴纸厚度"，不是投影</td></tr>
+    <tr><td><b>间距基数</b></td><td class="num">20 / 22 / 16</td><td>页面左右 20；区块间 22；卡内行间 16</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><b>一条铁律：</b>描边只有一种宽度（2px）和一种颜色。出现 1px 灰边、或 3px 深边，整套立刻散架。</p>
+</div>
+
+<h2><span class="no">03 / TYPE</span>字体：唯一做不到 100% 的地方</h2>
+<p>样图标题用的是圆体（笔画末端是圆的）。微信小程序里只有 iOS 自带「圆体-简」，安卓没有。</p>
+<table>
+  <thead><tr><th style="width:26%">用途</th><th style="width:24%">样稿</th><th>小程序落地</th></tr></thead>
+  <tbody>
+    <tr><td>大标题 / 按钮 / 卡片标题</td><td>ZCOOL KuaiLe（站酷快乐体）</td><td>iOS：<code>'Yuanti SC'</code>；安卓：<code>'PingFang SC'</code> → 落成黑体</td></tr>
+    <tr><td>正文 / 统计 / 说明</td><td>PingFang SC</td><td>两端都是系统无衬线，一致</td></tr>
+    <tr><td>数字</td><td>PingFang + tabular-nums</td><td><code>font-variant-numeric: tabular-nums</code></td></tr>
+  </tbody>
+</table>
+<p><b>差别有多大：</b>安卓上标题会从"圆胖"变成"方正"，可爱度掉一档，但版式与描边不变，整体仍是手账风。三条路：</p>
+<div class="spec">
+  <div><b>A · 接受差异（推荐）</b><span>iOS 圆体、安卓黑体。零成本零风险，也是最稳的。</span></div>
+  <div><b>B · 子集字体</b><span>把固定字（台本/新建/导入/提词…约 80 字）子集化成 40KB 圆体，<code>wx.loadFontFace</code> 加载。台本名是动态的，盖不住。</span></div>
+  <div><b>C · 标题出图</b><span>"台本"可做 SVG，但卡片标题含台本名，不可行。</span></div>
+</div>
+
+<h2><span class="no">04 / STICKERS</span>五个贴纸怎么画</h2>
+<p>全部内联 SVG，线宽统一 <b>2.2–2.6</b>（在 100 单位画布里），描边 <code>#4A3B32</code>，填色只有三档橘 + 一档奶白。</p>
+
+<table>
+  <thead><tr><th style="width:15%">贴纸</th><th style="width:16%">viewBox</th><th style="width:14%">显示尺寸</th><th>画法要点</th></tr></thead>
+  <tbody>
+    <tr><td><b>橘猫 · 抱笔</b></td><td class="num">0 0 100 100</td><td class="num">88 × 88</td>
+      <td>头椭圆 26×22.5 压在身体（21.5×19）上；耳朵外扩三角 + 粉内耳；额头 3 条竖纹只落在头内（超出就成"天线"）；眼 3.2×3.6 带 1px 高光；鼻三角 + W 嘴；腮红 5.4×3.4；胡须各两根；铅笔 <code>rotate(40)</code>、笔尖朝右下、尖头涂 <code>#3B2E27</code></td></tr>
+    <tr><td><b>柴犬 · 探头</b></td><td class="num">0 0 100 86</td><td class="num">94 × 81</td>
+      <td>头是 <code>a37 31 0 0 1 74 0 v26</code> 的圆顶方脸，<b>必须画到 y=74</b>（只画到 y=56 会变成"头飘着、爪子单独在下面"）；两只前爪 10×7.4 落在 y=76，正好压在卡片描边上；眉点＝白圈套黑点</td></tr>
+    <tr><td><b>睡猫</b></td><td class="num">0 0 124 72</td><td class="num">98 × 57</td>
+      <td>身体椭圆 36×24 + 背部 3 条竖纹；尾巴从左绕到身前（先粗描边再叠色）；头在右侧偏上，闭眼是两条上弧；耳朵两个外扩三角</td></tr>
+    <tr><td><b>齿轮 + 花</b></td><td class="num">0 0 56 56</td><td class="num">52 × 52</td>
+      <td>中心圆 r=12 + 8 个 4.8×8 圆角矩形按 45° 递增旋转；中心挖 r=5 纸色圆；右下五瓣粉花（r=4.8）+ 黄花心</td></tr>
+    <tr><td><b>纸胶带</b></td><td class="num">0 0 160 30</td><td class="num">172 × 33</td>
+      <td>两端锯齿 <code>M5 2h150l-6 13 6 13H5l6-13z</code>；底 <code>#B8D8E8</code>、斜纹 <code>#A6CBDD</code>（12px 周期、rotate 14°）；整体 opacity .82；贴卡片上沿要 <code>rotate(-3.2deg)</code></td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><b>落地方式：</b>小程序不支持 <code>&lt;svg&gt;</code> 标签。把这 5 个转成 <code>data:image/svg+xml;base64</code>，用 <code>&lt;image&gt;</code> 显示，<b>必须显式写 width/height</b>——这版样稿就踩过：外层 svg 没有 viewBox 时 <code>height:auto</code> 会退回 150px，狗被拉成长条。</p>
+</div>
+
+<h2><span class="no">05 / HOME</span>首页逐元素规格</h2>
+<table>
+  <thead><tr><th style="width:22%">元素</th><th style="width:30%">位置 / 尺寸</th><th>样式</th></tr></thead>
+  <tbody>
+    <tr><td>页面</td><td class="num">393×852，padding 0 20</td><td>纸底 + 点阵；报头从 <code>状态栏 + 46</code> 起</td></tr>
+    <tr><td>「台本」</td><td class="num">字号 45 / 行高 1 / 字距 2</td><td>圆体，色 <code>#3F322A</code></td></tr>
+    <tr><td>统计行</td><td class="num">距标题 11 / 字号 12.5 / 600</td><td><code>5 篇 / 1 组 / 595 字</code>，斜杠两侧各一个空格</td></tr>
+    <tr><td>橘猫</td><td class="num">right 88 / top 36</td><td>88×88，与齿轮不重叠</td></tr>
+    <tr><td>齿轮</td><td class="num">right 6 / top 44</td><td>52×52。<b>实际施工要下移到胶囊底 + 6</b>（胶囊 y≈50–82）</td></tr>
+    <tr><td>两个按钮</td><td class="num">高 48 / 圆角 13 / 间距 11 / 距上 19</td><td>左奶油黄、右白底；均 2px 描边 + 硬阴影；文字 16 圆体</td></tr>
+    <tr><td>最近在改卡</td><td class="num">距上 24 / padding 15 17 14</td><td>白底 + 2px 描边 + 圆角 20 + <code>2px 3px 0</code></td></tr>
+    <tr><td>纸胶带</td><td class="num">left 74 / top −16 / 172×33</td><td><code>rotate(-3.2deg)</code>，压卡片上沿、左侧略出界</td></tr>
+    <tr><td>柴犬</td><td class="num">right 12 / top −70</td><td>94×81，爪子正好压在描边上（top 由爪子的 y 反推）</td></tr>
+    <tr><td>「最近在改」</td><td class="num">padding 5 15 / 字 13.5</td><td>珊瑚粉底白字，圆角 9，<code>rotate(-3.5deg)</code>，原点左上</td></tr>
+    <tr><td>台本名</td><td class="num">距标签 9 / 字号 21</td><td>圆体，字距 1.5</td></tr>
+    <tr><td>正文</td><td class="num">距上 6 / 13.2 / 行高 1.62</td><td>色 <code>#584740</code>，2 行截断</td></tr>
+    <tr><td>开始提词</td><td class="num">高 38 / padding 0 20 / 圆角 19</td><td>珊瑚粉实心、无描边、<code>1px 2px 0</code>；右下挂 30×30 场记板，超出按钮 9px</td></tr>
+    <tr><td>页签</td><td class="num">距上 22 / 高 39 / 圆角 20 / 间距 10</td><td>2px 描边；选中填奶油黄 + 阴影；数字小一号、色 <code>#6B5726</code></td></tr>
+    <tr><td>分组卡</td><td class="num">距上 22 / padding 14 17 8</td><td>标题 17 圆体；右「3 篇」12.5 灰；标题下 2px 虚线（左右出血 −17）</td></tr>
+    <tr><td>条目</td><td class="num">padding 8 0 9 / 虚线分隔</td><td>标题 15.5 圆体；正文 12.2 / 1.5；「提词」31 高、奶油黄、2px 黄边</td></tr>
+    <tr><td>再新建</td><td class="num">距上 16 / 高 58 / 圆角 20</td><td>2px 虚线 <code>#C8BAA4</code> + <code>rgba(255,255,255,.55)</code>；左端 98×57 睡猫（<code>bottom −6</code>）、右端 26×30 纸夹</td></tr>
+    <tr><td>页脚</td><td class="num">距上 15 / 字号 11</td><td>笑脸 15px + 提示语；下行版本号，色 <code>#8C7B70</code></td></tr>
+  </tbody>
+</table>
+
+<h3>装饰撒点坐标（首页）</h3>
+<p>参考图的"手账感"有一半来自这些不规则星与爪印。<b>照这张表撒，就不会撒成随机噪点：</b></p>
+<table>
+  <thead><tr><th style="width:18%">形状</th><th style="width:28%">位置</th><th>尺寸 / 角度 / 透明度</th></tr></thead>
+  <tbody>
+    <tr><td>四角星</td><td class="num">left 0, top 96</td><td class="num">13px · 0° · .55</td></tr>
+    <tr><td>四角星</td><td class="num">left 12, top 150</td><td class="num">9px · 0° · .35</td></tr>
+    <tr><td>四角星</td><td class="num">卡片 right 58, top 30</td><td class="num">13px · 0° · .55</td></tr>
+    <tr><td>空心五角星</td><td class="num">卡片 right 34, top 44</td><td class="num">16px · 0° · .42</td></tr>
+    <tr><td>四角星</td><td class="num">卡片 right 16, top 28</td><td class="num">9px · 0° · .30</td></tr>
+    <tr><td>圆点</td><td class="num">卡片 right 74 / 46, top 58 / 74</td><td class="num">5px · 4px · .30 / .25</td></tr>
+    <tr><td>爪印</td><td class="num">卡片 left −9, top 52</td><td class="num">15px · −18° · .90</td></tr>
+    <tr><td>爪印</td><td class="num">卡片 left 22, bottom −8</td><td class="num">17px · 8° · .90</td></tr>
+    <tr><td>爪印</td><td class="num">卡片 right 14, bottom 54</td><td class="num">13px · 24° · .75</td></tr>
+    <tr><td>爪印</td><td class="num">分组卡 right −10, top 16</td><td class="num">16px · 16° · .80</td></tr>
+    <tr><td>四角星</td><td class="num">分组卡 left −8, top 150</td><td class="num">9px · 0° · .28</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">06 / PAGES</span>另外三页要动什么</h2>
+
+<div class="phase">
+  <div class="ph"><span class="tag">编辑页</span><span class="t">从纯黑翻成浅色手账</span><span class="d">1 天</span></div>
+  <div class="pb">
+    <ul>
+      <li>标题 + 正文进同一张白卡，中间 2px 虚线；<b>textarea 的 color / cursor-color / placeholder-class / 聚焦态四处必须同时改</b>，否则浅底白字看不见</li>
+      <li>角色胶囊：色点 11px +「合并」奶油黄小胶囊；底部栏奶油底 + 2px 棕线，开始提词珊瑚粉</li>
+    </ul>
+    <div class="files">pages/edit/edit.wxss · edit.wxml</div>
+  </div>
+</div>
+
+<div class="phase">
+  <div class="ph"><span class="tag">设置页</span><span class="t">便利贴 + 两张卡</span><span class="d">半天</span></div>
+  <div class="pb">
+    <ul>
+      <li>提示框 <code>#FFF0EA</code> + 2px 粉边 + 顶部纸胶带（<code>rotate(-1.5deg)</code>）</li>
+      <li>两组白卡、行间 2px 虚线；底部珊瑚粉大胶囊 <code>margin-top:auto</code>；留白处放睡猫 + 一句小字</li>
+    </ul>
+    <div class="files">pages/settings/settings.wxss · settings.wxml</div>
+  </div>
+</div>
+
+<div class="phase">
+  <div class="ph"><span class="tag">提词页</span><span class="t">只换抽屉，台词区不动</span><span class="d">1 天</span></div>
+  <div class="pb">
+    <ul>
+      <li><b>黑底白字一个字都不改</b>：不套点阵、不加贴纸、不改字色（拍摄可读性底线）</li>
+      <li>抽屉 <code>rgba(43,35,32,.95)</code>、圆角 24、顶部奶油色拖拽条；<code>backdrop-filter</code> 要有纯色兜底</li>
+      <li>滑块填充 / 开关选中 → 奶油黄；主按钮 → 珊瑚粉；未选中格 <code>rgba(255,255,255,.06)</code></li>
+      <li>补 5 个线性图标：加粗 / 镜像 / 循环 / 补光 / 声控（1.9 线宽，选中转黄）</li>
+      <li>滑块纵向预算 <b>13 / 19 / 66 / 10</b> 保持不变——上一轮就是在这里反复出问题</li>
+    </ul>
+    <div class="files">pages/teleprompter/teleprompter.wxss（仅 .tp-sheet 内）· teleprompter.wxml（补图标）</div>
+  </div>
+</div>
+
+<h2><span class="no">07 / ORDER</span>施工顺序</h2>
+<ol>
+  <li><b>P0 建令牌</b>：<code>app.wxss</code> 加手账变量 + <code>.paper</code> 点阵类 + <code>stickers.js</code>（5 个 base64）。<b>不要先切 page 背景</b>——一切就全站浅底白字。</li>
+  <li><b>P1 首页</b>：只改 wxss + 加贴纸节点，结构 / 事件 / 数据绑定不动。</li>
+  <li><b>P2 编辑页 → P3 设置页</b>：同批上线，否则中间态一半黑一半白。</li>
+  <li><b>P4 提词抽屉</b>：独立上线，出问题可单独回滚，不影响拍摄。</li>
+</ol>
+
+<h2><span class="no">08 / RISK</span>四个会翻车的点</h2>
+<div class="card">
+  <h3 style="margin-top:0">① <code>&lt;svg&gt;</code> 不存在，<code>height:auto</code> 也不存在</h3>
+  <p>贴纸走 <code>data:image/svg+xml;base64</code>，每个都必须写死 <code>width</code> 与 <code>height</code>。少写 height，安卓上会按默认比例撑成一条。</p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">② 低端安卓的三个样式雷</h3>
+  <p><code>clip-path</code>（胶带锯齿）会掉 → 用 SVG 画；<code>backdrop-filter</code> 支持差 → rgba 兜底；大面积 <code>radial-gradient</code> 只铺 <code>page</code>，别进滚动容器。</p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">③ 对比度</h3>
+  <p><code>#8C7B70</code> 在白底 4.6:1（勉强 AA），10–11px 小字要压到 <code>#7A6A60</code>；珊瑚粉上的白字只有 2.9:1，所以按钮文字统一 ≥13px 且加粗。</p>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">④ 视觉突变</h3>
+  <p>编辑页与设置页从纯黑整体翻浅，老用户会以为换了 App。建议版本说明里提一句，或先灰度。</p>
+</div>
+
+<h2><span class="no">09 / CHECK</span>验收</h2>
+<ul>
+  <li>四页并排看，<b>像同一个 App</b>：描边宽度、圆角、阴影方向、字重四项一致</li>
+  <li>320 / 375 / 393 / 768 / 1024 五档宽度无溢出</li>
+  <li>刘海机：报头不顶状态栏，齿轮不进胶囊区</li>
+  <li>提词页：纯黑、白字、无点阵；抽屉展开时上半屏仍能读 3 行以上</li>
+  <li>编辑页：浅底上光标、占位文字、正文都清晰</li>
+  <li>51 套测试 + <code>page_lint</code> + <code>wxml_lint</code> 零告警</li>
+  <li>真机：首页长列表滑动不掉帧；抽屉滑块仍跟手</li>
+</ul>
+
+<footer>
+  <span>宝哥的提词器 · 手账风复刻规格 v2</span>
+  <span class="num">2026.11.22</span>
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "baoge-remote-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "宝哥提词器 · 双机遥控中继（只转发按键码，不存任何台本内容）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

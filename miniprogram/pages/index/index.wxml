@@ -15,21 +15,36 @@
   适配：navigationStyle=custom，报头整体落在「状态栏 + 胶囊带」之下，
         左右内边距叠加横屏刘海安全区（style 里的 --safe-l / --safe-r）。
 -->
-<view class="idx" style="--safe-l: {{safeL}}px; --safe-r: {{safeR}}px;">
+<view class="idx {{dark ? 'idx--dark' : ''}} {{low ? 'idx--low' : ''}}" style="--safe-l: {{safeL}}px; --safe-r: {{safeR}}px;">
 
   <!-- ── 报头 ── -->
   <view class="idx-head" style="padding-top: {{headTop}}px">
-    <view class="idx-kicker">
-      <view class="idx-kicker-dot"></view>
-      <text>BAOGE · TELEPROMPTER</text>
-    </view>
-
     <view class="idx-masthead">
       <view class="idx-title">台本</view>
-      <view class="idx-gear" hover-class="press-soft" bindtap="onTapSettings" aria-role="button" aria-label="设置">
-        <view class="idx-gear-line"></view>
-        <view class="idx-gear-line"></view>
-        <view class="idx-gear-line"></view>
+      <!-- 双机遥控：另一台手机当遥控器。入口就在日夜切换旁边（宝哥 2026-11-23 指定位置）。
+           2026-11-26 起功能封存（config.REMOTE_LOCKED），整个图标不渲染 ——
+           报头空间紧，灰掉的死按钮比不显示更像故障。解锁后自动回来。 -->
+      <view
+        wx:if="{{!remoteLocked}}"
+        class="idx-rc"
+        hover-class="press-soft"
+        bindtap="onTapRemote"
+        aria-role="button"
+        aria-label="双机遥控"
+      >
+        <view class="idx-rc-ico"></view>
+      </view>
+
+      <!-- 日/夜切换：点按换主题，长按进设置页（设置入口藏在这儿，界面上不占位置） -->
+      <view
+        class="idx-theme"
+        hover-class="press-soft"
+        bindtap="onToggleTheme"
+        bindlongpress="onTapSettings"
+        aria-role="button"
+        aria-label="{{dark ? '切换到白天模式' : '切换到黑夜模式'}}"
+      >
+        <view class="idx-theme-ico {{dark ? 'is-sun' : 'is-moon'}}"></view>
       </view>
     </view>
 
@@ -42,24 +57,36 @@
     </view>
   </view>
 
-  <!-- 报头下细线：只留一根发丝线，不加装饰段（加了会读成「595」的下划线） -->
-  <view class="idx-rule"></view>
-
-  <!-- ── 主操作 ── -->
+  <!-- ── 主操作：第一落点，标题正下方 ── -->
   <view wx:if="{{totalCount > 0}}" class="idx-actions">
     <view class="idx-act idx-act--solid" hover-class="press-ink" bindtap="onTapNew">
-      <view class="idx-ico idx-ico--plus"></view>
-      <text>新建台本</text>
+      <view class="idx-act-ic"><view class="idx-ico idx-ico--plus"></view></view>
+      <view class="idx-act-tx">
+        <text class="idx-act-t">新建台本</text>
+        <text class="idx-act-s">从空白开始</text>
+      </view>
     </view>
     <view class="idx-act idx-act--ghost" hover-class="press-soft" bindtap="onTapImport">
-      <view class="idx-ico idx-ico--down"></view>
-      <text>导入文档</text>
+      <view class="idx-act-ic"><view class="idx-ico idx-ico--down"></view></view>
+      <view class="idx-act-tx">
+        <text class="idx-act-t">导入文档</text>
+        <text class="idx-act-s">txt · docx</text>
+      </view>
     </view>
   </view>
 
-  <!-- ── 焦点卡：最近在改 ── -->
+  <!-- 首屏一次性提示：新手第一次进来，告诉他一共就两条路。
+       只出现一次，不打断操作，不挡任何按钮。 -->
+  <view wx:if="{{showStartTip}}" class="idx-starttip">
+    <view class="idx-starttip-dot"></view>
+    <text class="idx-starttip-tx">先写一句，或把现成的导进来</text>
+    <view class="idx-starttip-x" catchtap="onCloseStartTip">知道了</view>
+  </view>
+
+  <!-- ── 焦点卡：接着上次（整卡唯一深色块） ──
+       搜索态不出现：这张卡占掉小半屏，键盘还弹着，搜索结果全被压在下面。 -->
   <view
-    wx:if="{{resume && totalCount > 0}}"
+    wx:if="{{resume && totalCount > 0 && !search}}"
     class="idx-hero"
     data-id="{{resume.id}}"
     bindtap="onTapPrompt"
@@ -68,7 +95,7 @@
     <view class="idx-hero-top">
       <view class="idx-hero-tag">
         <view class="idx-hero-tag-dot"></view>
-        <text>RECENT · 最近在改</text>
+        <text>接着上次</text>
       </view>
       <view
         class="idx-hero-edit"
@@ -81,14 +108,21 @@
     <view class="idx-hero-title">{{resume.title}}</view>
     <view class="idx-hero-pre">{{resume.preview || '（空白台本）'}}</view>
 
+    <view wx:if="{{resume.hasProgress}}" class="idx-hero-bar">
+      <view class="idx-hero-fill" style="width: {{resume.progressPct}}%"></view>
+    </view>
+
     <view class="idx-hero-foot">
+      <view wx:if="{{resume.hasProgress}}" class="idx-hero-pct-wrap">
+        <text class="idx-hero-pct">{{resume.progressPct}}</text><text class="idx-hero-pct-u">%</text>
+      </view>
       <view class="idx-hero-fig">
         <text class="idx-num">{{resume.charsText}}</text><text class="idx-u">字</text>
         <block wx:if="{{resume.roleCount > 0}}">
-          <text class="idx-hero-sep">/</text>
+          <text class="idx-hero-sep">·</text>
           <text class="idx-num">{{resume.roleCount}}</text><text class="idx-u">角色</text>
         </block>
-        <text class="idx-hero-sep">/</text>
+        <text class="idx-hero-sep">·</text>
         <text class="idx-hero-time">{{resume.updatedText}}</text>
       </view>
       <view class="idx-hero-play" data-id="{{resume.id}}" catchtap="onTapPrompt" hover-class="press-play">
@@ -98,18 +132,48 @@
     </view>
   </view>
 
-  <!-- ── 分区页签（文字 + 下划线，不用药丸）── -->
-  <scroll-view wx:if="{{totalCount > 0}}" class="idx-tabs" scroll-x enhanced show-scrollbar="{{false}}">
+  <!-- ── 分区页签（分段控件：灰底滑块，三个均分）── -->
+  <view wx:if="{{totalCount > 0}}" class="idx-tabs">
     <view class="idx-tab {{filter === 'all' ? 'on' : ''}}" data-key="all" bindtap="onSwitchFilter">
       <text>全部</text><text class="idx-tab-n">{{totalCount}}</text>
     </view>
     <view class="idx-tab {{filter === 'split' ? 'on' : ''}}" data-key="split" bindtap="onSwitchFilter">
-      <text>拆分台本</text><text class="idx-tab-n">{{splitCount}}</text>
+      <text>拆分</text><text class="idx-tab-n">{{splitCount}}</text>
     </view>
     <view class="idx-tab {{filter === 'single' ? 'on' : ''}}" data-key="single" bindtap="onSwitchFilter">
       <text>单篇</text><text class="idx-tab-n">{{singleCount}}</text>
     </view>
-  </scroll-view>
+  </view>
+
+  <!--
+    ── 搜索（2026-12-13）──
+    台本攒到几十上百篇后，翻列表找某一集要滑很久。
+    放在分区页签下面：它是「对当前列表再筛一道」的工具，不属于顶部导航层级。
+    有台本才出现 —— 空库时一个搜不到东西的框只是噪音。
+    受控 value 才能被「清空」按钮复位；筛选本身走防抖，见 index.js onSearchInput。
+  -->
+  <view wx:if="{{totalCount > 0}}" class="idx-search">
+    <view class="idx-search-ico"></view>
+    <input
+      class="idx-search-in"
+      value="{{search}}"
+      placeholder="搜台本名 / 台词"
+      placeholder-class="idx-search-ph"
+      confirm-type="search"
+      maxlength="40"
+      bindinput="onSearchInput"
+      bindconfirm="onSearchConfirm"
+      aria-role="search"
+      aria-label="搜索台本"
+    />
+    <view
+      wx:if="{{search}}"
+      class="idx-search-x"
+      catchtap="onClearSearch"
+      aria-role="button"
+      aria-label="清空搜索"
+    ><view class="idx-search-xg"></view></view>
+  </view>
 
   <view wx:if="{{storageTip}}" class="idx-tip">
     <view class="idx-tip-bar"></view>
@@ -132,8 +196,15 @@
     </view>
   </view>
 
+  <!-- ── 无结果：搜索命中为空（与「库里没台本」「分区里没台本」分开） ── -->
+  <view wx:if="{{searchEmpty}}" class="idx-nores">
+    <view class="idx-nores-q">没有找到「{{search}}」</view>
+    <view class="idx-nores-hint">{{searchEmptyHint}}</view>
+    <view class="idx-nores-btn" hover-class="press-soft" bindtap="onClearSearch">清空搜索</view>
+  </view>
+
   <!-- ── 列表 ── -->
-  <view wx:if="{{!empty}}" class="idx-list">
+  <view wx:if="{{!empty && !searchEmpty}}" class="idx-list">
     <block wx:for="{{list}}" wx:key="id" wx:for-item="item">
 
       <!-- 文件夹：不做成卡片，做成一条分节线 -->
@@ -151,8 +222,11 @@
           <view class="idx-folder-tick"></view>
           <view class="idx-folder-name">{{item.name}}</view>
           <view class="idx-folder-right">
-            <text class="idx-folder-count">{{item.count}} 篇</text>
+            <!-- 搜索态的 count 是命中数：不写清楚会被读成「这组只剩 3 篇」 -->
+            <text wx:if="{{item.hit}}" class="idx-folder-count idx-folder-count--hit">命中 {{item.count}}</text>
+            <text wx:else class="idx-folder-count">{{item.count}} 篇</text>
             <view
+              wx:if="{{!search}}"
               class="idx-folder-arrow {{item.collapsed ? 'is-folded' : ''}}"
               catchtap="onToggleFolder"
               data-fid="{{item.fid}}"
@@ -161,7 +235,7 @@
         </view>
         <view class="idx-folder-meta">
           <text>{{item.collapsed ? '已收起' : item.updatedText}}</text>
-          <text class="idx-folder-hint">点名字改名 · 长按删整组</text>
+          <text class="idx-folder-hint">改名 · 长按删组</text>
         </view>
       </view>
 
@@ -201,12 +275,6 @@
       </view>
     </block>
 
-    <!-- 列表收尾：滚到最底也能直接开新稿，不必再滑回顶部 -->
-    <view class="idx-more" hover-class="press-soft" bindtap="onTapNew">
-      <view class="idx-ico idx-ico--plus idx-ico--plus-ink"></view>
-      <text>再新建一篇</text>
-    </view>
-
     <view class="idx-list-foot">长按台本可删除 · 本机保存，不上传云端</view>
   </view>
 
@@ -215,21 +283,45 @@
     <view class="idx-dialog" catchtap="noop">
       <view class="idx-dialog-kicker">FOLDER</view>
       <view class="idx-dialog-title">文件夹命名</view>
-      <input
+      <!--
+        单行 input 会把 30 字的名字硬裁掉（不换行、无省略号，聚焦后连开头都滚出视野）。
+        改成 auto-height 的 textarea：名字随内容折行、完整可见，和编辑页台本标题同一套做法。
+      -->
+      <textarea
         class="idx-dialog-input"
         placeholder-class="idx-ph"
         value="{{folderRenameName}}"
         maxlength="30"
         placeholder="给文件夹起个名字"
         focus="{{true}}"
+        auto-height="{{true}}"
+        show-confirm-bar="{{false}}"
+        cursor-spacing="96"
         bindinput="onFolderNameInput"
-        bindconfirm="onFolderRenameOk"
       />
+      <view class="idx-dialog-count">{{folderRenameName.length || 0}}/30</view>
       <view class="idx-dialog-btns">
         <view class="idx-dialog-btn" hover-class="press-soft" bindtap="onFolderRenameCancel">取消</view>
         <view class="idx-dialog-btn idx-dialog-btn--solid" hover-class="press-ink" bindtap="onFolderRenameOk">确定</view>
       </view>
     </view>
+  </view>
+
+  <!--
+    ── 一键回顶 ──
+    台本攒到几十上百篇时，滚到底想再新建得一路往上滑，很难受。
+    只在滚过一屏后出现：没滚动时它只是噪音，还挡列表。
+    z-index 低于弹窗（60），弹窗打开时会被遮住，不需要额外判断。
+  -->
+  <view
+    wx:if="{{showTopBtn}}"
+    class="idx-top"
+    hover-class="press-top"
+    bindtap="onBackToTop"
+    aria-role="button"
+    aria-label="回到顶部"
+  >
+    <view class="idx-top-arrow"></view>
   </view>
 
   <!-- ── 版权页（跟随内容，不悬浮：悬浮会永久压住列表最后一屏）── -->

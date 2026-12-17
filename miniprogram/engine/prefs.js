@@ -20,6 +20,17 @@ const DEFAULTS = {
   // 50 同时是 SPEED_PRESETS 里的「极慢」档 —— 默认值与预设按钮对得上，
   // 用户点「慢速 110」不再出现「比默认还快」的矛盾（defaults_check.js 会钉住这层关系）。
   speed: 50,
+  /*
+   * 界面主题（首页 / 编辑页 / 设置页这些「壳」的颜色）：light | dark。
+   *
+   * 和下面的 colorScheme 是两件事，刻意分开：
+   *   colorScheme  = 提词页看稿的配色（黑底白字 / 白底黑字…），由「看稿舒服」决定；
+   *   uiTheme      = 界面外壳的明暗，由「什么时间用手机」决定。
+   * 有人白天用浅色界面但提词仍要黑底，也有人夜里刷界面但看稿要白底，不该被绑死。
+   *
+   * 默认 light：2026-11-23 起的苹果风以浅色为基准，深色是它的反转版本。
+   */
+  uiTheme: 'light',
   colorScheme: 'white-on-black', // white-on-black | yellow-on-gray | black-on-white | custom
   // 自定义配色：colorScheme==='custom' 时优先使用下面两个字段，否则回落到 COLOR_SCHEMES
   bgColor: null, // 自定义背景色（hex），null 表示跟随 colorScheme

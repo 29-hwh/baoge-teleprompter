@@ -132,16 +132,28 @@ function ok(name, cond, extra) {
   console.log(`${cond ? 'PASS' : 'FAIL'} | ${name}${extra ? '  -> ' + extra : ''}`)
 }
 
-console.log('=== 23-1. 单击屏幕 = 播放 / 暂停（对齐浅纸）===')
+console.log('=== 23-1. 单击切控制栏 / 双击播放暂停（2026-11-23 版）===')
+/*
+ * ⚠️ 2026-11-23 宝哥把交互反转了：单击只切控制栏，双击才切播放。
+ *   老版本是「单击即开播/暂停」，提词时擦到屏幕就停，误触代价高。
+ */
 const tp = makePage(tpDef)
 pageInstanceRef = tp
 tp.onLoad({ id: SID })
 stepFrames(220)
 ok('打开后待播（浅纸：点一下才开始）', tp.data.playing === false && tp.data.status === 'stopped')
-tp.onTapScreen() // 单击 → 开播
-ok('单击一次即开播（不再等 260ms 双击窗口）', tp.data.playing === true, `playing=${tp.data.playing}`)
-tp.onTapScreen() // 再点 → 暂停
-ok('再点一次立即暂停', tp.data.playing === false, `playing=${tp.data.playing}`)
+const c0 = tp.data.chromeOff
+tp.onTapScreen() // 单击 → 只切控制栏
+ok('单击不改变播放状态', tp.data.playing === false, `playing=${tp.data.playing}`)
+ok('单击切换了控制栏', tp.data.chromeOff === !c0)
+stepFrames(2)
+tp.onTapScreen() // 双击第二下 → 开播
+ok('双击开播', tp.data.playing === true, `playing=${tp.data.playing}`)
+stepFrames(30) // 越过 300ms 双击窗口
+tp.onTapScreen()
+stepFrames(2)
+tp.onTapScreen()
+ok('再双击暂停', tp.data.playing === false, `playing=${tp.data.playing}`)
 
 console.log('\n=== 23-2. 菜单「播放/暂停」与实际状态同源 ===')
 tp.onTapPlay()
@@ -164,7 +176,12 @@ console.log('\n=== 23-4. 菜单形态：竖屏底部抽屉 / 横屏右侧半屏 
 ok('竖屏面板高度 480px（浅纸 settings-container 同款）', /height:\s*480px/.test(TP_WXSS))
 ok('横屏走右侧半屏抽屉', /\.tp-sheet--land/.test(TP_WXSS) && /width:\s*50%/.test(TP_WXSS))
 ok('网格为 5 列 60px 格（repeat(auto-fit,60px)）', /repeat\(auto-fit,\s*60px\)/.test(TP_WXSS))
-ok('滑块占两行（浅纸 .slider 同款）', /\.tp-slider[\s\S]{0,40}grid-row:\s*span 2/.test(TP_WXSS))
+// 2026-11-22：行程从 span 2 加到 span 3（94px → 166px），
+// 断言改成「必须占多行」，不再绑死具体行数 —— 否则每次调精度都要改测试。
+ok('滑块纵向占多行（比普通格高，行程才够）', (() => {
+  const m = TP_WXSS.match(/\.tp-slider[\s\S]{0,60}grid-row:\s*span\s*(\d+)/)
+  return !!m && Number(m[1]) >= 2
+})(), (TP_WXSS.match(/\.tp-slider[\s\S]{0,60}grid-row:\s*span\s*(\d+)/) || [])[0])
 
 console.log('\n=== 23-5. 两种滚动方式，默认=匀速(smooth) ===')
 ok('SCROLL_STYLES 含 2 种', prefsEngine.SCROLL_STYLES.length === 2,
@@ -203,27 +220,41 @@ idx.setData({ filter: 'single' })
 idx.loadList()
 ok('单篇分区不含拆分台本', idx.data.list.every(i => !i.inFolder), `singleVisible=${idx.data.list.length}`)
 
-console.log('\n=== 23-7. 单击即时响应（不再有 260ms 延迟窗口）===')
+console.log('\n=== 23-7. 单击 = 切控制栏，双击 = 播放/暂停（2026-11-23 改）===')
+/*
+ * ⚠️ 本节契约在 2026-11-23 被宝哥**主动反转**：
+ *   之前是「单击立即开播/暂停、双击被拆成两次单击」；
+ *   现在是「单击只切控制栏、双击才切播放」。
+ *   原因写在 teleprompter.js 的 onTapScreen 注释里：提词时擦一下屏幕就停表，
+ *   要重新对齐位置，误触代价太高；双击等于让用户明确说「我要停」。
+ */
 const tp2 = makePage(tpDef)
 pageInstanceRef = tp2
 tp2.onLoad({ id: SID })
 stepFrames(2)
 ok('打开后处于待播状态（浅纸：点一下才开始）', tp2.data.playing === false && tp2.data.status === 'stopped')
+const chrome0 = tp2.data.chromeOff
 tp2.onTapScreen()
-ok('单击立即开播', tp2.data.playing === true, `playing=${tp2.data.playing}`)
-stepFrames(20) // 320ms
-ok('越过旧双击窗口后仍在播放（没有被延迟的单击翻回去）', tp2.data.playing === true)
+ok('单击不改变播放状态', tp2.data.playing === false, `playing=${tp2.data.playing}`)
+ok('单击切换了控制栏', tp2.data.chromeOff === !chrome0)
+stepFrames(2)
+tp2.onTapScreen() // 双击的第二下
+ok('双击开播', tp2.data.playing === true, `playing=${tp2.data.playing}`)
+ok('双击把第一下切走的控制栏还原了', tp2.data.chromeOff === chrome0)
+stepFrames(30) // 越过 300ms 双击窗口
 tp2.onTapScreen()
-ok('再点立即暂停', tp2.data.playing === false, `playing=${tp2.data.playing}`)
+stepFrames(2)
+tp2.onTapScreen()
+ok('再双击暂停', tp2.data.playing === false, `playing=${tp2.data.playing}`)
 
-console.log('\n=== 23-8. 双击 = 两次单击（不再作为菜单入口）===')
+console.log('\n=== 23-8. 双击不会打开菜单 ===')
 const tp3 = makePage(tpDef)
 pageInstanceRef = tp3
 tp3.onLoad({ id: SID })
 stepFrames(2)
-tp3.onTapScreen() // 第一次：开播
-tp3.onTapScreen() // 第二次：暂停
-ok('两次点击各自生效（开播→暂停）', tp3.data.playing === false)
+tp3.onTapScreen()
+stepFrames(2)
+tp3.onTapScreen()
 ok('双击不会打开菜单（菜单只走右下角圆钮）', tp3.data.showMenu === false && tp3.data.showControls === false)
 
 console.log('\n=== 23-9. 手势：按下暂停、拖动调位、松手续播 ===')
@@ -231,12 +262,13 @@ const tp4 = makePage(tpDef)
 pageInstanceRef = tp4
 tp4.onLoad({ id: SID })
 stepFrames(2)
-tp4.onTapScreen()
+tp4._play()
 ok('tp4 已在播放', tp4.data.playing === true)
 const posBefore = tp4.data.autoTop
 tp4.onTouchStart({ touches: [{ clientY: 300 }] })
-ok('按下即暂停（避免边拖边滚）', tp4.data.playing === false)
+ok('按下不动不暂停（轻点不该误停）', tp4.data.playing === true)
 tp4.onTouchMove({ touches: [{ clientY: 280 }] })
+ok('真的拖动了才暂停（避免边拖边滚）', tp4.data.playing === false)
 tp4.onTouchEnd()
 ok('松手后恢复播放', tp4.data.playing === true)
 ok('拖动确实改变了位置', tp4.data.autoTop > posBefore, `before=${posBefore} after=${tp4.data.autoTop}`)
@@ -256,7 +288,7 @@ const tp6 = makePage(tpDef)
 pageInstanceRef = tp6
 tp6.onLoad({ id: SID })
 stepFrames(2)
-tp6.onTapScreen()
+tp6._play() // 单击不再负责开播，直接起播来验菜单逻辑
 tp6.onOpenMenu()
 ok('开菜单时暂停', tp6.data.playing === false)
 tp6.onCloseMenu()

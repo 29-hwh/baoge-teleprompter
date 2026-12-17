@@ -21,8 +21,24 @@ const KEY_BASE = 'tp_settings_v1'
 /* ------------------------------ 取值范围（浅纸真值） ------------------------------ */
 
 const FONT_SIZE_MIN = 11
+/**
+ * 字号档位表（拖动滑块时按档走）。
+ *
+ * 轨道实测 75px。若按 11–150 连续走，1px ≈ 1.9 号，手指噪声 ±1px 就是 ±2 号；
+ * 档位化后 20 档、每档 3.75px，且相邻档在视觉上确实看得出差别（约 3–4 号）。
+ * 常用段（30–50）每 4 号一档，两端稀疏。默认 38 必须在表里。
+ */
+const FONT_STEPS = [
+  11, 13, 15, 17, 20, 23, 26, 30, 34, 38,
+  42, 46, 50, 56, 64, 74, 88, 105, 125, 150
+]
+
 const FONT_SIZE_MAX = 150
-const FONT_SIZE_DEFAULT = 45
+/**
+ * 默认字号。原来 45：393pt 屏扣掉左右各 16pt 边距后一行只放 5–6 个字，
+ * 折行非常频繁，读起来反而累。38 是同一屏能放下 7 个字、字号仍够大的平衡点。
+ */
+const FONT_SIZE_DEFAULT = 38
 
 const LINE_HEIGHT_MIN = 0.9
 const LINE_HEIGHT_MAX = 3
@@ -102,7 +118,7 @@ const THEME_PRESETS = [
 const SPEED_PRESETS = [
   { label: '慢', value: 80 },
   { label: '舒缓', value: 140 },
-  { label: '标准', value: 200 },
+  { label: '标准', value: 180 },
   { label: '快', value: 280 },
   { label: '极快', value: 400 }
 ]
@@ -146,6 +162,16 @@ const DEFAULTS = {
   fillLight: false,
   roleHighlight: true,
   voiceControl: false,
+  // ── 排练（2026-11-30）：配音/演员场景 ──
+  // myRole: 只遮这个角色的台词（空 = 不遮）
+  // concealLevel: 0 全显 / 1 只露前两字 / 2 全隐（只留角色名）
+  myRole: '',
+  concealLevel: 0,
+  // ── 声控跟随：取代原来写死的 2.5 倍噪声系数与 800ms 停判 ──
+  // voiceSens: high 系数 1.6（小声也触发）/ mid 2.5（原行为）/ low 4.0（抗噪）
+  // voiceSilenceMs: 说停多久算停
+  voiceSens: 'mid',
+  voiceSilenceMs: 800,
   keepScreenOn: true
 }
 
@@ -170,6 +196,37 @@ function isPortrait(orientation) {
 /** 存储键：横竖屏各一套 */
 function keyOf(orientation) {
   return KEY_BASE + (isPortrait(orientation) ? '__portrait' : '__landscape')
+}
+
+/**
+ * 跨方向共享的字段。
+ *
+ * 字号/行距/版心跟屏幕尺寸走，横竖屏各留一套是对的（横屏本来就该用不同字号）；
+ * 但速度是「我读得多快」，跟屏幕多宽没关系 —— 竖屏调到 200、一转屏变回 120，
+ * 用户只会觉得功能坏了。写任一方向时把这几项镜像到另一个方向，读的时候就不分方向。
+ */
+const SHARED_KEYS = [
+  'speedUnit', 'speedCpm', 'speed',
+  // 排练/声控参数同样与屏幕宽度无关：竖屏设好「我演谁、遮几档」，
+  // 一转屏就变回默认会被当成功能坏了。和速度一样镜像到另一方向。
+  'myRole', 'concealLevel', 'voiceSens', 'voiceSilenceMs'
+]
+
+/** 统一写盘出口：失败只记日志，内存里照样能用 */
+function writeKey(orientation, settings) {
+  try {
+    wx.setStorageSync(keyOf(orientation), settings)
+  } catch (e) {
+    console.error('[settings] 写入失败', e)
+  }
+}
+
+/** 把共享字段同步到另一个方向（那个方向没存过时，load 会先按屏宽 seed 一次） */
+function mirrorShared(orientation, settings) {
+  const other = isPortrait(orientation) ? 'landscape' : 'portrait'
+  const shared = {}
+  for (const k of SHARED_KEYS) shared[k] = settings[k]
+  writeKey(other, normalize(Object.assign({}, load(other), shared)))
 }
 
 /**
@@ -211,6 +268,12 @@ function normalize(s) {
   out.roleHighlight = out.roleHighlight !== false
   out.voiceControl = !!out.voiceControl
   out.keepScreenOn = out.keepScreenOn !== false
+
+  // 排练参数
+  out.myRole = typeof out.myRole === 'string' ? out.myRole : ''
+  out.concealLevel = Math.round(clamp(out.concealLevel, 0, 2))
+  out.voiceSens = ['high', 'mid', 'low'].indexOf(out.voiceSens) >= 0 ? out.voiceSens : 'mid'
+  out.voiceSilenceMs = [400, 800, 1500, 2500].indexOf(out.voiceSilenceMs) >= 0 ? out.voiceSilenceMs : 800
   return out
 }
 
@@ -312,11 +375,7 @@ function load(orientation, winWidth) {
   // 首次：从旧偏好折算，并立刻落盘，避免每次进页面都重算
   const seeded = seedFromLegacy(orientation, winWidth)
   if (seeded) {
-    try {
-      wx.setStorageSync(keyOf(orientation), seeded)
-    } catch (e) {
-      /* 忽略：内存里仍可用 */
-    }
+    writeKey(orientation, seeded)
     return seeded
   }
   return Object.assign({}, DEFAULTS)
@@ -328,21 +387,18 @@ function load(orientation, winWidth) {
  */
 function patch(orientation, patchObj) {
   const next = normalize(Object.assign({}, load(orientation), patchObj || {}))
-  try {
-    wx.setStorageSync(keyOf(orientation), next)
-  } catch (e) {
-    console.error('[settings] 写入失败', e)
-  }
+  writeKey(orientation, next)
+  // 只在这轮真的改到共享字段时才镜像，避免每帧多写一次盘
+  const touched = Object.keys(patchObj || {}).some((k) => SHARED_KEYS.indexOf(k) >= 0)
+  if (touched) mirrorShared(orientation, next)
   return next
 }
 
 function reset(orientation) {
   const next = Object.assign({}, DEFAULTS)
-  try {
-    wx.setStorageSync(keyOf(orientation), next)
-  } catch (e) {
-    console.error('[settings] 重置失败', e)
-  }
+  writeKey(orientation, next)
+  // 速度是共享的：只重置当前方向，转屏后还会看到旧速度
+  mirrorShared(orientation, next)
   return next
 }
 
@@ -415,6 +471,7 @@ function speedUnitLabel(settings) {
 }
 
 module.exports = {
+  FONT_STEPS,
   KEY_BASE,
   DEFAULTS,
   FONT_SIZE_MIN,
@@ -445,6 +502,7 @@ module.exports = {
   nextFontFamily,
 
   keyOf,
+  SHARED_KEYS,
   load,
   patch,
   reset,

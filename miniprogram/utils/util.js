@@ -197,6 +197,66 @@ const SUB_HEAD_RE = /^[【\[]?\s*第\s*[0-9０-９一二三四五六七八九十
  */
 const SERIES_RE = /^(.+?)\s*(?:[·&_\-：:（(]|第)?\s*\d{1,3}\s*(?:集|期|话|卷|）|\))?\s*$/
 
+/**
+ * 标签式标题（悟空脚本产线的真实命名）。
+ * ---------------------------------------------------------------------------
+ * 这份稿的 47 个标题长这样：
+ *   【横屏1】好运袁甘哥21-htn
+ *   好运袁甘哥-真人新账号-真人-脚本2-htn
+ *   好运袁甘哥 lzh-1-山东
+ *   好运袁甘哥9-ZFY
+ *
+ * 它们**没有一个**能被 EP_HEAD_RE（第N集/期/话）或 SERIES_RE（以数字结尾）命中，
+ * 于是整份 47 集的稿被当成 1 篇导入（2026-12-10 实测）。
+ * 这四种写法是同一套命名体系，抽成一条规则，段落稿与表格稿共用。
+ */
+const AD_ANCHOR = '(?:硬广|短剧|漫剧|信息流|口播|千川|投流)'
+/** 投流/硬广产线（2026-12-18，Gemini 三轮校验版）：真人新账号短剧硬广01-河南 /
+ *  真人新账号-短剧-硬广01-河南（成片）/ 短剧硬广02-河南-删除 / 短剧硬广01–河南 / 硬广01。
+ *  分支1必须带连字符后缀；分支2只认「整行=锚点+编号」，避免「今天看这个硬广01」误判。
+ *  分隔符兼容 Word 自动转换的 –（U+2013）/ —（U+2014）；末尾允许 0~2 个状态括号。 */
+const DASH_CH = '[-_\\u2013\\u2014]'
+const AD_TAG_HEAD_RE = new RegExp(
+  '^(?:' +
+    '(?:[\\u4e00-\\u9fa5A-Za-z0-9_\\u2013\\u2014-]{1,24}\\s*)?' + AD_ANCHOR +
+      '\\s*' + DASH_CH + '?(\\d{1,3})(?:' + DASH_CH + '(?:[\\u4e00-\\u9fa5]{2,6}|[A-Za-z0-9]{1,8})){1,2}' +
+    '|' +
+    AD_ANCHOR + '\\s*' + DASH_CH + '?(\\d{1,3})' +
+  ')(?:[（(][\\u4e00-\\u9fa5A-Za-z0-9]{1,8}[）)]){0,2}$'
+)
+
+const TAG_HEAD_PATTERNS = [
+  /^【横屏\s*\d+】/i,
+  /脚本\s*\d+\s*-\s*htn\s*$/i,
+  /lzh\s*-\s*\d+(?:\s*-\s*[\u4e00-\u9fa5]{1,6})?\s*$/i,
+  /\d{1,3}\s*-?\s*ZFY\s*$/i,
+  /\d{1,3}\s*-\s*htn\s*$/i,
+  AD_TAG_HEAD_RE
+]
+
+/** 正文/台词/独白标点：标签标题行不允许出现，挡掉「角色：台词」与带句读的长独白 */
+const NOT_TAG_PUNCT_RE = /[。！？!?，,、；;“”"…]/
+
+/** 元数据行前缀：这些是表头/集信息，不是标题 */
+const META_LINE_RE = /^(镜号|画面|台词|备注|人物|场景|道具|时间|景别|镜头|角色)/
+
+/**
+ * 这一行是不是「标签式标题」。
+ * 多重保险，避免把台词/画面/元数据误判成标题：
+ *   ① 长度 ≤ 40 且不含冒号（台词行必有「：」）
+ *   ② 不含句读/引号等正文标点（挡掉无「角色：」前缀的独白长段）
+ *   ③ 不以 镜号/画面/人物/场景… 开头
+ *   ④ 命中任一 TAG_HEAD_PATTERNS
+ */
+function looksLikeTagTitle(s) {
+  const t = String(s || '').trim()
+  if (!t || t.length > 40) return false
+  if (/[：:]/.test(t)) return false
+  if (NOT_TAG_PUNCT_RE.test(t)) return false
+  if (META_LINE_RE.test(t)) return false
+  return TAG_HEAD_PATTERNS.some((re) => re.test(t))
+}
+
 
 /**
  * 从台本标题解析「集号」整数（用于按集顺序切换 / 排序）。
@@ -242,12 +302,27 @@ function parseEpisodeNo(title) {
  *   - 列表里只要有任意一篇能解析出集号，就整体按集号升序；
  *   - 解析不到集号（如随笔/序章）的台本排在末尾，保持入参相对顺序（不强行打断）；
  *   - 若整个列表都没有可解析的集号，则原样返回（退化为 store.list 的更新时间排序，兼容纯随笔用户）。
+ *   - 多系列同编号（如 短剧硬广01~15 + 漫剧硬广01~15）集号撞车：不能按集号硬排，否则交叉成
+ *     短剧01 → 漫剧01 → 短剧02…；带 epOrder（分批导入时记录的物理顺序）的按 epOrder 排在前面，
+ *     其余保持入参相对顺序；整批都没有 epOrder 则原样返回。
  */
 function sortByEpisode(scripts) {
   if (!Array.isArray(scripts) || !scripts.length) return scripts || []
   const arr = scripts.slice()
-  const tagged = arr.map((s) => ({ s, no: parseEpisodeNo(s && s.title) }))
+  const tagged = arr.map((s, idx) => ({ s, idx, no: parseEpisodeNo(s && s.title) }))
   if (!tagged.some((x) => x.no !== null)) return arr
+  const validNos = tagged.filter((x) => x.no !== null).map((x) => x.no)
+  if (validNos.length !== new Set(validNos).size) {
+    const withOrder = []
+    const without = []
+    tagged.forEach((x) => {
+      if (x.s && Number.isFinite(x.s.epOrder)) withOrder.push(x)
+      else without.push(x)
+    })
+    if (!withOrder.length) return arr
+    withOrder.sort((a, b) => a.s.epOrder - b.s.epOrder || a.idx - b.idx)
+    return withOrder.concat(without).map((x) => x.s)
+  }
   tagged.sort((a, b) => {
     if (a.no === null && b.no === null) return 0
     if (a.no === null) return 1
@@ -314,6 +389,7 @@ function titleLineKind(line) {
   if (!s) return ''
   if (/[：:，。！？、]/.test(s)) return '' // 疑似台词/叙述行
   if (HEAD_LINE_RE.test(s) || HEAD_WORD_RE.test(s)) return 'heading'
+  if (looksLikeTagTitle(s)) return 'heading'
   if (s.length <= 14 && SERIES_RE.test(s)) return 'series'
   return ''
 }
@@ -410,7 +486,7 @@ function splitImportBlocks(text, mode, maxChars) {
   const blocks = []
   let cur = null
 
-  const isHeading = (t) => HEAD_LINE_RE.test(t) || HEAD_WORD_RE.test(t)
+  const isHeading = (t) => HEAD_LINE_RE.test(t) || HEAD_WORD_RE.test(t) || looksLikeTagTitle(t)
   const close = () => {
     if (!cur) return
     const content = cur.lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -501,14 +577,19 @@ function findSeriesBoundaries(lines, seriesName) {
  */
 function findHeadingBoundaries(lines) {
   const ep = []
+  const tag = []
   const sub = []
   lines.forEach((raw, i) => {
     const t = (raw || '').trim()
     if (!t) return
     if (EP_HEAD_RE.test(t)) ep.push(i)
+    else if (looksLikeTagTitle(t)) tag.push(i)
     else if (SUB_HEAD_RE.test(t)) sub.push(i)
   })
   if (ep.length) return ep
+  // 悟空脚本产线：全稿没有「第N集」，只有【横屏N】/脚本N-htn 这类标签标题。
+  // 要求 ≥2 个：只有一个像标题的行时更可能是正文里的偶然命中，不据此切分。
+  if (tag.length >= 2) return tag
   // 二级要带上 序/楔子/尾声 这类词标题 —— 纯话剧的「序幕」与「第一幕」同级，
   // 缺了它「序幕」会退化成前言块，与「按标题拆」的口径又对不齐了。
   const word = []
@@ -555,7 +636,12 @@ function sliceByBoundaries(lines, idxs) {
     const seg = part.map((l) => l.trim()).filter((l) => l !== '')
     if (seg.length === 0) return
     const content = seg.join('\n')
-    blocks.push({ title: autoName(content), content: content })
+    // 标签标题必须原样保留：autoName 会清掉【】- 和数字间的分隔，
+    // 把「好运袁甘哥-真人新账号-真人-脚本2-htn」洗成「好运袁甘哥真人新账号真人脚本2htn」，
+    // 47 集全变成这种拼接名，反而更难认。
+    const first = seg[0] || ''
+    const title = looksLikeTagTitle(first) ? first.slice(0, TITLE_MAX_LEN) : autoName(content)
+    blocks.push({ title: title, content: content })
   }
   if (idxs.length && idxs[0] > 0) push(lines.slice(0, idxs[0]))
   for (let i = 0; i < idxs.length; i++) {
@@ -681,6 +767,9 @@ function isEpisodeTitleRow(s) {
   if (!s || s.length > 40) return false
   if (/[：:]/.test(s)) return false
   if (/(人物|场景|道具|镜头|画面|台词|备注|角色)/.test(s)) return false
+  // 悟空产线的命名（【横屏N】/脚本N-htn/lzh-N-山东/N-ZFY）没有「集」字也不以数字结尾，
+  // 先过这一关，否则下面的两条永远命中不了。
+  if (looksLikeTagTitle(s)) return true
   if (/(第\s*\d|集|期|话|卷|EP\s*\d|E\d|口播)/i.test(s)) return true
   if (/[\u4e00-\u9fa5].*\d{1,3}$/.test(s)) return true
   return false
@@ -1024,6 +1113,23 @@ function splitDialogueCellSingle(text, names) {
  * 第0步：有表格→规则A（表格稿）；无表格→规则B（段落稿）。
  * 返回 { ok, message, segments:[{ep, epNo, name, source, lineRange, lineCount, lines}] }
  */
+/**
+ * 同名去重：47 集里若有两集标题完全相同（人工复制稿常见），
+ * 不去重的话列表上看起来「少了一篇」——实际是两篇同名，用户无法分辨。
+ * 只改显示名，不动内容与顺序。
+ */
+function dedupeSegmentNames(segments) {
+  const seen = {}
+  ;(segments || []).forEach((s) => {
+    if (!s) return
+    const base = String(s.name || '')
+    const n = seen[base] || 0
+    if (n > 0) s.name = base + '（' + (n + 1) + '）'
+    seen[base] = n + 1
+  })
+  return segments
+}
+
 function splitScripts(blocks, opts) {
   if (!blocks || !blocks.length) return { ok: false, message: '文档为空', segments: [] }
   const wukong = !!(opts && opts.mode === 'wukong')
@@ -1037,9 +1143,13 @@ function splitScripts(blocks, opts) {
       }
       return ''
     })
-    return wukong ? splitTableScriptWukong(tables, headings) : splitTableScript(tables, headings)
+    const res = wukong ? splitTableScriptWukong(tables, headings) : splitTableScript(tables, headings)
+    dedupeSegmentNames(res.segments)
+    return res
   }
-  return splitParagraphScript(blocks)
+  const res = splitParagraphScript(blocks)
+  dedupeSegmentNames(res.segments)
+  return res
 }
 
 /**
@@ -1087,12 +1197,28 @@ function locateTableStructure(rows, headingBefore) {
   // 表头前的合并单格 = 集信息行（集标题 / 人物·场景·道具 / 场景）
   const metaRows = rows.slice(0, headerIdx)
   let title = ''
-  for (const mr of metaRows) {
-    const t = (mr[0] || '').trim()
-    if (t && isEpisodeTitleRow(t)) { title = t; break }
+  /*
+   * 结构优先（2026-12-10）：一表一集时，首行就是合并的集标题 ——
+   * 不论它叫「第1集」还是「【横屏1】好运袁甘哥21-htn」。
+   * 以前只靠 isEpisodeTitleRow 猜，猜不中就把 47 集全改名成第1–47集。
+   * 排除元数据行（人物/场景/道具/时间…），避免把「人物：…」当标题。
+   */
+  const firstRow = metaRows[0]
+  if (firstRow && firstRow.length === 1) {
+    const t = (firstRow[0] || '').trim()
+    if (t && !META_LINE_RE.test(t) && !/^(时间段)/.test(t)) title = t
   }
-  if (!title && headingBefore && !/时间段|【|】|分组|部分/.test(headingBefore)) {
-    title = (headingBefore || '').trim()
+  if (!title) {
+    for (const mr of metaRows) {
+      const t = (mr[0] || '').trim()
+      if (t && isEpisodeTitleRow(t)) { title = t; break }
+    }
+  }
+  if (!title && headingBefore) {
+    const hb = (headingBefore || '').trim()
+    // 【】以前被一律排除（怕把「【分组】」当标题）。标签标题本身就以【横屏N】开头，
+    // 所以要放行 isEpisodeTitleRow 认得的那些；其余含【】的段落仍旧不要。
+    if (hb && (isEpisodeTitleRow(hb) || !/时间段|【|】|分组|部分/.test(hb))) title = hb
   }
   const epNo = episodeNoFromTitle(title)
   const meta = metaRows.map((mr) => (mr[0] || '').trim()).filter((t) => t && t !== title)
@@ -1582,6 +1708,9 @@ module.exports = {
   extractDocxBlocks,
   blocksToText,
   splitScripts,
+  looksLikeTagTitle,
+  extractSeriesName,
+  dedupeSegmentNames,
   splitTableScriptWukong,
   locateTableStructure,
   splitDialogueCell,

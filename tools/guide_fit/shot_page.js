@@ -74,7 +74,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: +dprIn || 1, mobile: false })
   await send('Page.navigate', { url: 'file://' + path.resolve(htmlPath) })
-  await sleep(700)
+  // 第 6 个参数：额外等待毫秒。带大图的文档（报告里的截图画廊）700ms 常常不够，
+  // 截出来是一排破图图标——所以允许调用方加长。
+  await sleep(Number(process.argv[7] || 700))
   const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
   fs.writeFileSync(outPath, Buffer.from(data, 'base64'))
   const { result } = await send('Runtime.evaluate', { expression: 'document.body.scrollHeight', returnByValue: true })

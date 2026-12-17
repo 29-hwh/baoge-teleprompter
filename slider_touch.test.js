@@ -95,13 +95,32 @@ function fresh() {
 }
 let pass = 0, fail = 0
 function ok(n, c, e) { if (c) { pass++; console.log('  ✅ ' + n) } else { fail++; console.log('  ❌ ' + n + (e ? ' → ' + e : '')) } }
+/**
+ * 从轨道正中按下，拖到 y。
+ * 2026-11-22：滑块取消「按下即点哪到哪」，改成纯相对拖动 ——
+ * 所以这里必须真的走一次 Move，只 Start 不会改值（这正是想要的行为）。
+ */
 function touchV(p, y, opts) {
   opts = opts || {}
   const before = p.engine.pxPerSecond
-  p.onVSliderStart({ currentTarget: { id: 'vs-speed' }, touches: [{ clientX: 100, clientY: y }] })
+  const y0 = TRACK.top + TRACK.height / 2
+  p.onVSliderStart({ currentTarget: { id: 'vs-speed' }, touches: [{ clientX: 100, clientY: y0 }] })
   step(opts.wait || 40)
+  p.onVSliderMove({ currentTarget: { id: 'vs-speed' }, touches: [{ clientX: 100, clientY: y }] })
+  step(40)
   p.onVSliderEnd()
   return { before, after: p.engine.pxPerSecond, cpm: p.data.settings.speedCpm }
+}
+
+/** 通用：从 fromY 拖到 toY */
+function dragTo(p, id, fromY, toY) {
+  const ct = { id: id }
+  p.onVSliderStart({ currentTarget: ct, touches: [{ clientX: 100, clientY: fromY }] })
+  step(40)
+  p.onVSliderMove({ currentTarget: ct, touches: [{ clientX: 100, clientY: toY }] })
+  step(40)
+  p.onVSliderEnd()
+  step(40)
 }
 
 console.log('══════ 1. 冷启动直接触摸（无任何预缓存）══════')
@@ -134,7 +153,8 @@ console.log('══════ 3. 菜单滚动后坐标变化（缓存过期）
   const stale = p._sliderRects['vs-speed'].top
   TRACK = { top: 60, bottom: 180, height: 120, width: 4, left: 100, right: 104 } // 菜单往上滚了 140px
   const r = touchV(p, 70)  // 新坐标里靠近顶部 → 应该变快
-  ok('滚动后按新坐标计算', r.after > r.before, `旧 top=${stale} 新 top=60, cpm=${r.cpm}`)
+  // 相对拖动与几何无关，滚动与否都该生效；旧实现靠绝对坐标，滚完就会算错
+  ok('滚动后拖动仍生效（相对位移不依赖几何）', r.after > r.before, `旧 top=${stale} 新 top=60, cpm=${r.cpm}`)
   ok('缓存已被实时测量刷新', p._sliderRects['vs-speed'].top === 60, 'top=' + p._sliderRects['vs-speed'].top)
 }
 
@@ -150,8 +170,7 @@ console.log('══════ 4. 全量滑块可动性（竖 5 + 横 2）═�
   ]
   for (const [id, key, min, max] of cases) {
     const before = p.data.settings[key]
-    p.onVSliderStart({ currentTarget: { id }, touches: [{ clientX: 100, clientY: 205 }] })
-    step(40); p.onVSliderEnd(); step(120)
+    dragTo(p, id, 260, 205) // 往上拖 55px
     const after = p.data.settings[key]
     ok(`竖滑块 ${id} 拖动生效`, after !== before, `${before}→${after}`)
   }
@@ -203,12 +222,16 @@ console.log('══════ 7. 数值区点击不与滑块抢事件 ══�
   const wxss = fs.readFileSync('./miniprogram/pages/teleprompter/teleprompter.wxss', 'utf8')
   ok('速度数值区可点（切单位）', /tp-val-tap[^>]*catchtap="onToggleSpeedUnit"/.test(wxml))
   ok('指示线数值区可点（切显隐）', /tp-val-tap[^>]*catchtap="onToggleCue"/.test(wxml))
-  ok('命中区只覆盖轨道段（.tp-vhit 从 20px 起）', /\.tp-vhit\s*\{[^}]*top:\s*20px/.test(wxss))
+  // 2026-11-22：命中区必须**等于轨道盒子**（.tp-vtrack 与它同盒）。
+  // 以前命中区 94px、轨道 46px，手指走 94px 拇指只走 46px —— 拇指永远追不上手指。
+  ok('命中区与轨道同盒（.tp-vtrack 在 .tp-vhit 内上下都贴 0）',
+    /\.tp-vtrack\s*\{[^}]*top:\s*0;[^}]*bottom:\s*0;/.test(wxss))
   ok('数值区层级高于命中区（否则点数值会变成拖滑块）', /\.tp-val-tap\s*\{[^}]*z-index:\s*3/.test(wxss))
-  // 2026-10-28 第三次：事件从 .tp-vhit 提到整格 .tp-cell ——
-  // 命中面积从 94px 高变成整格 132px，且不再受「内层绝对定位算错/被盖住」影响。
-  ok('速度格的 touch 挂在整个格子上（命中面积最大）', /id="vs-speed"[\s\S]{0,200}?catchtouchstart="onVSliderStart"/.test(wxml))
-  ok('整格也带 data-slider（id 之外的二级兜底）', /data-slider="vs-speed"/.test(wxml))
+  // 事件挂在 .tp-vhit 上：格子里还有 −/+ 步进按钮，挂整格会把按钮点击一起吃掉
+  ok('touch 挂在 .tp-vhit 上（不挂整格，否则 −/+ 点不动）',
+    /class="tp-vhit"[\s\S]{0,220}?catchtouchstart="onVSliderStart"/.test(wxml))
+  ok('步进按钮独立绑 tap/longpress', /class="tp-step-btn"[^>]*catchtap="onSliderStep"/.test(wxml))
+  ok('命中区带 data-slider（它没有 id，只能靠 dataset）', /class="tp-vhit"[\s\S]{0,120}?data-slider="vs-speed"/.test(wxml))
   ok('补了 touchcancel（scroll-view 接管手势时不至于卡在半途）', /catchtouchcancel="onVSliderEnd"/.test(wxml))
 }
 
@@ -221,7 +244,9 @@ console.log('══════ 8. 真机语义：事件节点是 .tp-vhit（没
   const p = fresh(); step(300)
   p.onOpenMenu(); step(150)
   const before = p.data.settings.speedCpm
-  p.onVSliderStart({ currentTarget: { id: '', dataset: { slider: 'vs-speed' } }, touches: [{ clientX: 100, clientY: 205 }] })
+  p.onVSliderStart({ currentTarget: { id: '', dataset: { slider: 'vs-speed' } }, touches: [{ clientX: 100, clientY: 260 }] })
+  step(60)
+  p.onVSliderMove({ currentTarget: { id: '', dataset: { slider: 'vs-speed' } }, touches: [{ clientX: 100, clientY: 205 }] })
   step(60)
   p.onVSliderEnd()
   const after = p.data.settings.speedCpm

@@ -177,8 +177,8 @@ console.log('════════ 9. 恢复默认 / 声控关闭 / 引导 �
   const p = fresh()
   p._setSetting({ speedCpm: 400 }, 'quick')
   p.onResetSettings()
-  ok('恢复默认：speedCpm 回 200', p.data.settings.speedCpm === 200, 'speedCpm=' + p.data.settings.speedCpm)
-  ok('恢复默认：fontSize 回 45', p.data.settings.fontSize === 45, 'fontSize=' + p.data.settings.fontSize)
+  ok('恢复默认：speedCpm 回默认 180', p.data.settings.speedCpm === 180, 'speedCpm=' + p.data.settings.speedCpm)
+  ok('恢复默认：fontSize 回 38', p.data.settings.fontSize === 38, 'fontSize=' + p.data.settings.fontSize)
   // 声控关闭路径（避免触发 vad 权限）
   p.data.settings.voiceControl = true; p.data.voiceEnabled = true
   p.onToggleVoice()
@@ -202,6 +202,7 @@ console.log('════════ 11. WXML 消费点静态核对 ═══�
 {
   const fs = require('fs')
   const wxml = fs.readFileSync('./miniprogram/pages/teleprompter/teleprompter.wxml', 'utf8')
+  const wxss = fs.readFileSync('./miniprogram/pages/teleprompter/teleprompter.wxss', 'utf8')
   ok('台词区绑定对齐 class', /tp-align-\{\{textAlign\}\}/.test(wxml))
   // 2026-10-29：改成全量渲染后不再有切片偏移，margin 回到两段
   ok('台词区绑定宽度 margin', /margin:\s*0 \{\{marginHorizontal\}\}px/.test(wxml))
@@ -210,11 +211,19 @@ console.log('════════ 11. WXML 消费点静态核对 ═══�
     /wx:for="\{\{lines\}\}"/.test(wxml) && !/wx:for="\{\{visibleLines\}\}"/.test(wxml))
   ok('模板里没有切片补偿 visibleTop', !/visibleTop/.test(wxml))
   // 行盒不能再写死 height，否则折行时会和下一行叠在一起
-  ok('台词行用 min-height（不写死 height）', /min-height:\s*' \+ lineHeightPx/.test(wxml) && !/style="height: \{\{lineHeightPx\}\}px/.test(wxml))
+  // 2026-11-22：改成 CSS 变量下发，断言同步（意图仍是 min-height 而非 height）
+  ok('台词行用 min-height（不写死 height）',
+    /min-height:\s*var\(--lh/.test(wxss) &&
+    /--lh:\s*\{\{lineHeightPx\}\}px/.test(wxml) &&
+    !/style="height: \{\{lineHeightPx\}\}px/.test(wxml))
   // 滑块事件节点必须自带 data-slider，否则 e.currentTarget.id 是空的（2026-10-28 速度锁死真因）
-  const vhits = wxml.match(/catchtouchstart="onVSliderStart"/g) || []
-  const dsliders = wxml.match(/data-slider="vs-[A-Za-z]+"/g) || []
-  ok('每个竖滑块命中区都带 data-slider', vhits.length > 0 && dsliders.length === vhits.length, `${dsliders.length}/${vhits.length}`)
+  // 2026-11-22：命中区之外，−/+ 步进按钮也各带一个 data-slider，
+  // 所以不能再拿「全局 data-slider 数量」跟命中区数量比（会变成 15/5）。
+  // 改成只检查每个 .tp-vhit 自己有没有 data-slider。
+  const vhitBlocks = wxml.match(/class="tp-vhit"[\s\S]{0,300}?catchtouchstart="onVSliderStart"/g) || []
+  ok('每个竖滑块命中区都带 data-slider',
+    vhitBlocks.length === 5 && vhitBlocks.every((b) => /data-slider="vs-[A-Za-z]+"/.test(b)),
+    `${vhitBlocks.filter((b) => /data-slider="vs-/.test(b)).length}/${vhitBlocks.length}`)
   ok('横滑块也带 data-slider', (wxml.match(/data-slider="hs-[A-Za-z]+"/g) || []).length === 2)
 }
 
@@ -231,7 +240,9 @@ console.log('════════ 12. 菜单精简：重复入口已合并/�
   ok('指示线：位置+显隐合成一格', /tp-val-tap[^>]*catchtap="onToggleCue"/.test(wxml) && !/tp-cell-label">参考线/.test(wxml))
   // 每个控件都有且只有一个 .tp-cell-label，用它数控件数最准
   const cells = (wxml.match(/tp-cell-label/g) || []).length
-  ok('菜单控件数已精简到 21 个以内', cells <= 21, `实际 ${cells} 个控件`)
+  // 2026-11-30：新增排练组 3 格（视角/我演/遮挡）+ 声控参数 2 格（灵敏/停顿，
+  // 只在声控开着时出现）。上限从 21 放到 26 —— 再加功能就要考虑收进二级面板了。
+  ok('菜单控件数控制在 26 个以内', cells <= 26, `实际 ${cells} 个控件`)
 }
 
 console.log('\n' + '─'.repeat(52))

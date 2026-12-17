@@ -146,7 +146,7 @@ console.log('\n══════ 2. 拿不到 safeArea 时至少让出状态栏
 console.log('\n══════ 3. 时钟：位置由 safeTop 决定，且避开刘海下沿 ══════')
 {
   const p = fresh(MACHINES['iPhone 14 Pro（灵动岛）'])
-  ok('WXML 用 safeTop 定位时钟', /class="tp-clock"[^>]*top:\s*\{\{\s*safeTop\s*\+\s*8\s*\}\}px/.test(WXML))
+  ok('WXML 用 safeTop 定位时钟', /class="tp-clock[^"]*"[^>]*top:\s*\{\{\s*safeTop\s*\+\s*8\s*\}\}px/.test(WXML))
   ok('时钟落在刘海下沿之下', p.data.safeTop + 8 > 59, `${p.data.safeTop + 8} > 59`)
   ok('时钟不再单纯依赖 env(safe-area-inset-top)',
     /var\(--safe-t/.test(WXSS) && /env\(safe-area-inset-top/.test(WXSS))
@@ -155,9 +155,9 @@ console.log('\n══════ 3. 时钟：位置由 safeTop 决定，且避�
 console.log('\n══════ 4. 右下角菜单钮：让开右侧刘海与底部手势条 ══════')
 {
   ok('fab 绑定 safeRight',
-    /class="tp-fab"[^>]*right:\s*\{\{\s*safeRight\s*\+\s*16\s*\}\}px/.test(WXML))
+    /class="tp-fab[^"]*"[^>]*right:\s*\{\{\s*safeRight\s*\+\s*16\s*\}\}px/.test(WXML))
   ok('fab 绑定 safeBottom',
-    /class="tp-fab"[^>]*bottom:\s*\{\{\s*safeBottom\s*\+\s*16\s*\}\}px/.test(WXML))
+    /class="tp-fab[^"]*"[^>]*bottom:\s*\{\{\s*safeBottom\s*\+\s*16\s*\}\}px/.test(WXML))
   const p = fresh(MACHINES['安卓底部手势条'])
   // 44px 的按钮 + 16px 间距 → 底边必须在安全线之上
   ok('手势条机型上按钮整体在安全区内',

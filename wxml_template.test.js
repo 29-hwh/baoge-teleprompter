@@ -164,6 +164,46 @@ console.log('\n══════ page_lint：变量 / 绑定 / 注释解析 三
   }
 }
 
+console.log('\n══════ 编译级错误：HTML 空标签 / 未闭合标签必须被拦住 ══════')
+{
+  // 2026-11-26 事故：遥控页写了 HTML 的 `<br>`。WXML 不认空标签，把它当成
+  // 没闭合的开始标签 → 整页编译失败 → **小程序直接打不开**。
+  // 而当时的 wxml_lint 只查循环变量，全绿 —— 假绿灯比红灯更危险。
+  const os = require('os')
+  const files = []
+  ;(function walk(d) {
+    for (const n of fs.readdirSync(d)) {
+      const p = path.join(d, n)
+      if (fs.statSync(p).isDirectory()) walk(p)
+      else if (n.endsWith('.wxml')) files.push(p)
+    }
+  })(path.join(ROOT, 'miniprogram'))
+  // 注释里提到标签不算问题，先剥注释再判（lint 本体也是这么做的）
+  const stripComments = (t) => t.replace(/<!--[\s\S]*?-->/g, '')
+  const offenders = files.filter((f) => /<(br|hr|img|meta|link|source|area|base|col|embed|param|track|wbr)\b/i.test(stripComments(fs.readFileSync(f, 'utf8'))))
+  ok('现有模板里没有 HTML 空标签（br/hr/img…）', offenders.length === 0, offenders.join(', '))
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wxml-void-'))
+  try {
+    fs.cpSync(path.join(ROOT, 'miniprogram'), path.join(tmp, 'miniprogram'), { recursive: true })
+    fs.cpSync(path.join(ROOT, 'tools'), path.join(tmp, 'tools'), { recursive: true })
+    const target = path.join(tmp, 'miniprogram/pages/index/index.wxml')
+    fs.writeFileSync(target, fs.readFileSync(target, 'utf8') + '\n<view class="probe">第一行<br>第二行</view>\n')
+    let out = ''
+    let code = 0
+    try {
+      out = execFileSync(process.execPath, [path.join(tmp, 'tools/wxml_lint.js')], { encoding: 'utf8' })
+    } catch (e) {
+      out = (e.stdout || '') + (e.stderr || '')
+      code = e.status === undefined ? 1 : e.status
+    }
+    ok('注入 <br> 后 lint 必须失败（退出码非 0）', code !== 0, 'exit=' + code)
+    ok('失败信息点名「HTML 空标签」并指出行号', /HTML 空标签 <br>/.test(out) && /index\.wxml:\d+/.test(out), out.trim())
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 console.log('\n' + '─'.repeat(56))
 console.log(`结果：${pass} 通过 / ${fail} 失败`)
 process.exit(fail ? 1 : 0)

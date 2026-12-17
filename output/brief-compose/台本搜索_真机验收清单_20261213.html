@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="docx-page-size" content="A4">
+<title>台本搜索 · 真机验收清单</title>
+<style>
+  body { margin: 0; padding: 0; }
+  .wrap { padding: 0; }
+  h1.title {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 20pt; color: #1A1A1A; margin: 0 0 6pt 0; line-height: 1.3;
+  }
+  p.sub {
+    font-family: "SimSun", serif; font-size: 10.5pt; color: #6B6B6B;
+    margin: 0 0 4pt 0; line-height: 1.6;
+  }
+  p.rule {
+    font-family: "SimSun", serif; font-size: 6pt; color: #C9C9C9;
+    margin: 8pt 0 14pt 0; border-top: 1.5pt solid #0A84FF; line-height: 1;
+  }
+  h2.sec {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 14pt; color: #1A1A1A; margin: 18pt 0 8pt 0; line-height: 1.4;
+  }
+  p.body {
+    font-family: "SimSun", serif; font-size: 12pt; color: #2B2B2B;
+    margin: 0 0 7pt 0; line-height: 1.75;
+  }
+  ol.steps { margin: 0 0 8pt 0; padding-left: 20pt; }
+  ol.steps li {
+    font-family: "SimSun", serif; font-size: 12pt; color: #2B2B2B;
+    margin: 0 0 6pt 0; line-height: 1.7;
+  }
+  table.grid { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt 0; }
+  table.grid th {
+    font-family: "SimHei", "Heiti SC", sans-serif; font-size: 10.5pt; color: #1A1A1A;
+    background: #F1F3F6; border: 0.75pt solid #D3D7DE;
+    padding: 5pt 6pt; text-align: left; line-height: 1.5;
+  }
+  table.grid td {
+    font-family: "SimSun", serif; font-size: 10.5pt; color: #2B2B2B;
+    border: 0.75pt solid #D3D7DE; padding: 5pt 6pt;
+    vertical-align: top; line-height: 1.6;
+  }
+  table.grid td.no {
+    font-family: "SimHei", "Heiti SC", sans-serif; font-size: 10.5pt;
+    color: #0A6CD6; text-align: center;
+  }
+  table.grid td.ck { color: #9A9A9A; text-align: center; }
+  p.note {
+    font-family: "SimSun", serif; font-size: 10.5pt; color: #6B6B6B;
+    margin: 0 0 6pt 0; line-height: 1.7;
+  }
+  p.foot {
+    font-family: "SimSun", serif; font-size: 10pt; color: #8A8A8A;
+    margin: 18pt 0 0 0; line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 class="title">台本搜索 · 真机验收清单</h1>
+  <p class="sub">宝哥提词器 v2.2.0（2026.12.13） · 页面：首页「台本」库 · 建议用时 8–10 分钟</p>
+  <p class="rule">&nbsp;</p>
+
+  <h2 class="sec">一、验收前准备</h2>
+  <ol class="steps">
+    <li>确认小程序已更新到 <b>v2.2.0</b>：首页拉到最底部，页脚应显示「v2.2.0 · © 2026 宝哥 · 更新于 2026.12.13」。</li>
+    <li>准备一组多集台本（如「好运袁甘哥-真人新账号-真人」，47 集），再准备至少 1 篇单篇台本 —— 搜索要同时验证「文件夹组」和「单篇」两种形态。</li>
+    <li>全程在真机上做，不用开发者工具：输入法联想、键盘弹出、滚动跟手这些只有真机才看得准。</li>
+  </ol>
+
+  <h2 class="sec">二、逐条验收</h2>
+  <p class="note">每条按「操作 → 预期」比对；不符就在最后一列打叉，并在第三节记下来。</p>
+  <table class="grid">
+    <tr>
+      <th style="width:7%">编号</th>
+      <th style="width:30%">操作</th>
+      <th style="width:47%">预期结果</th>
+      <th style="width:16%">通过</th>
+    </tr>
+    <tr>
+      <td class="no">1</td>
+      <td>打开首页</td>
+      <td>「全部 / 拆分 / 单篇」页签下方出现一条灰色搜索框，内有放大镜和提示字「搜台本名 / 台词」；位置在列表上方，不遮挡任何按钮。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">2</td>
+      <td>输入「第4」，观察输入过程</td>
+      <td>每打一个字都不掉字；列表在一个停顿内只剩匹配项（标题含「第4」的集），不需要按回车。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">3</td>
+      <td>清空后输入组名「好运袁甘哥」</td>
+      <td>整组 47 集全部列出（不是零星几篇），文件夹头上显示「命中 47」，且文件夹是展开状态、右侧没有折叠箭头。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">4</td>
+      <td>输入一句正文台词（如「这活儿我不接了」）</td>
+      <td>标题里没有这句词，但正文里有的台本被筛出来 —— 说明正文也参与匹配。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">5</td>
+      <td>切到全角或大写，输入「ＨＴＮ」</td>
+      <td>与输入小写「htn」得到同样结果（大小写、全角半角都不影响匹配）。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">6</td>
+      <td>点搜索框右侧的 ×</td>
+      <td>输入框立刻清空，列表恢复全量，「接着上次」深色卡回到原位；等 1 秒不会再自己跳回筛选状态。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">7</td>
+      <td>先切到「拆分」分区，再搜一个只存在于单篇台本的词</td>
+      <td>显示「没有找到「…」」，提示语里明确让你「切到全部再试试」，而不是只说搜不到。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">8</td>
+      <td>输入一串绝不存在的词（如「不存在xyz」）</td>
+      <td>出现独立的无结果提示 + 「清空搜索」按钮；页签上的篇数（全部/拆分/单篇）保持不变，顶栏字数也不变。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">9</td>
+      <td>搜一个命中很多的词（如单字「第」），然后一路往下滚</td>
+      <td>滚到底会继续追加更多结果，不卡死、不出现空白断档。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">10</td>
+      <td>保持搜索状态，长按文件夹头准备删组（<b>看到弹窗后点取消</b>）</td>
+      <td>弹窗写的是该组<b>真实总篇数</b>（如 47 篇），不是命中数 —— 否则确认后会把整组删掉，损失远大于提示。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">11</td>
+      <td>保持搜索状态，点一篇台本进编辑页，再返回</td>
+      <td>返回后搜索词还在、列表仍是筛选结果，不会突然变回全量。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">12</td>
+      <td>切到黑夜模式，再看搜索框</td>
+      <td>深色下搜索框仍有可见的灰底（不会和纯黑背景糊成一片），输入的字和 × 都清楚。</td>
+      <td class="ck">□</td>
+    </tr>
+    <tr>
+      <td class="no">13</td>
+      <td>用低端机（或把台本堆到上百篇）重复第 2、9 条</td>
+      <td>输入仍然跟手，列表不白屏、不长时间卡住；滚动时手指跟得上内容。</td>
+      <td class="ck">□</td>
+    </tr>
+  </table>
+
+  <h2 class="sec">三、不通过时怎么报</h2>
+  <p class="body">记下三样东西，就能直接定位问题，不用来回猜：</p>
+  <ol class="steps">
+    <li><b>编号 + 你输入的关键词</b>（如「第 3 条，输入『好运袁甘哥』」）。</li>
+    <li><b>一张截图</b>：必须是出现问题的当下，连搜索框一起拍进去（不要把搜索框裁掉，它决定了一半的判断）。</li>
+    <li><b>机型与台本规模</b>（如「小米 15 / 共 120 篇，其中一组 47 集」）。</li>
+  </ol>
+  <p class="note">第 2、9、13 条如果是「慢」而不是「错」，另记一下大概慢了多久（能数到「一秒」「两秒」就够）。</p>
+
+  <h2 class="sec">四、已知边界（这些不是 bug，别误判）</h2>
+  <table class="grid">
+    <tr>
+      <th style="width:32%">现象</th>
+      <th style="width:68%">说明</th>
+    </tr>
+    <tr>
+      <td>很靠后的台词搜不到</td>
+      <td>正文只参与匹配前 3000 字，这是为控制低端机内存做的取舍。标题不受此限制，永远全文匹配。</td>
+    </tr>
+    <tr>
+      <td>结果里没有高亮关键词</td>
+      <td>当前只做筛选、不做高亮：高亮要把每条卡的文字切段重排，低端机上列表会变卡。</td>
+    </tr>
+    <tr>
+      <td>结果的先后顺序没变</td>
+      <td>仍按「最近修改 / 拆分顺序」排，搜索只筛不排；按相关度排序是后续可选项。</td>
+    </tr>
+  </table>
+
+  <p class="foot">记录人：____________　　验收日期：____________　　结论：□ 全部通过　　□ 有遗留问题（见背面或截图）</p>
+
+</div>
+</body>
+</html>

@@ -50,6 +50,16 @@ Page({
     loading: false
   },
 
+  /**
+   * 文档预览是「白纸」，不跟随主题。
+   * 但回弹区是全局的 —— 从深色提词页过来时它是黑的，往下拉会露一条黑边，
+   * 所以进页时把回弹区固定成浅色。
+   */
+  onShow() {
+    const a = getApp()
+    if (a && typeof a.applyWindowBg === 'function') a.applyWindowBg('light')
+  },
+
   onLoad() {
     const app = getApp()
     const p = (app && app.globalData && app.globalData.importPayload) || null
@@ -61,11 +71,18 @@ Page({
     const plainParts = util.smartSplitScripts(plainText)
     const multiSegments = multiSegmentsOf(p)
     const wukongSegments = wukongSegmentsOf(p)
-    const segs = (multiSegments || []).map((s) => ({
-      name: s.name || '',
-      lineCount: s.lines ? s.lines.length : 0,
-      preview: (s.lines && s.lines.slice(0, 2).join('   /   ')) || ''
-    }))
+    const segs = (multiSegments || []).map((s) => {
+      const lines = (s.lines || []).filter((l) => String(l || '').trim())
+      // 末行摘要：集数多时，前两行预览看不出「最后一镜在不在」，
+      // 之前就有「22 镜丢了」的误判 —— 把末行摆出来，一眼能核对。
+      const last = lines.length ? String(lines[lines.length - 1]).slice(0, 40) : ''
+      return {
+        name: s.name || '',
+        lineCount: lines.length,
+        preview: lines.slice(0, 2).join('   /   '),
+        last: last
+      }
+    })
     this.setData({
       name: p.name || '导入的文档',
       kind: p.kind || 'text',

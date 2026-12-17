@@ -59,6 +59,10 @@ class ScrollEngine {
     this.totalHeight = 0 // px
     this.viewportHeight = 0 // px
     this.pxPerSecond = 30
+    // 定时器间隔（ms）。默认 16ms≈60fps；低端机由调用方传 33（≈30fps）。
+    // 提词是匀速平移的纯文字，30fps 下每帧位移仍小于一个字宽，肉眼分不出；
+    // 但主线程唤醒与跨线程 setData 双双减半，卡顿反而消失。见 engine/device.js。
+    this.frameMs = opts.frameMs > 0 ? opts.frameMs : FRAME_MS
     // 无缝无限滚动：循环时按「一份内容的完整高度」回绕，
     // 行号与渲染位置都对 totalLines 取模，滚到底直接接上开头，观感无跳变。
     this.loopHeight = 0 // 一份内容的完整高度（= totalHeight）
@@ -153,7 +157,7 @@ class ScrollEngine {
   _schedule() {
     if (this._timer) return
     this._lastTs = 0
-    this._timer = setInterval(this._tick, FRAME_MS)
+    this._timer = setInterval(this._tick, this.frameMs || FRAME_MS)
   }
 
   _stopTimer() {
@@ -238,14 +242,21 @@ class ScrollEngine {
   }
 
   /** 用户手动拖动后立即重新定位，不做插值追赶 */
-  syncTo(offsetPx) {
+  /**
+   * 立即把位置钉到指定像素（外部强制同步，不插值）。
+   *
+   * opts.silent：不回调 onUpdate。拖拽时页面自己会把新位置写进视图，
+   * 引擎再回推一次就是「同一帧两次跨线程 setData」——
+   * 60Hz 的路径上这正好是低端机掉帧的那一份预算。
+   */
+  syncTo(offsetPx, opts) {
     const v = this._clamp(offsetPx)
     this.current = v
     this.target = v
     this._debt = 0
     this._shortEnded = false
     this._follow = false
-    if (!this._timer) this._emit()
+    if (!this._timer && !(opts && opts.silent)) this._emit()
   }
 
   destroy() {
@@ -271,7 +282,7 @@ class ScrollEngine {
     if (!this._lastTs) this._lastTs = now
     let dt = now - this._lastTs
     this._lastTs = now
-    if (!(dt > 0)) dt = FRAME_MS // 首帧或异常时间戳，给一个合理的默认间隔
+    if (!(dt > 0)) dt = this.frameMs || FRAME_MS // 首帧或异常时间戳，给一个合理的默认间隔
     // 后台切回来别一帧跳过整篇（100ms 以上按 100ms 记，剩下的不补）
     if (dt > MAX_DT) dt = MAX_DT
 

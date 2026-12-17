@@ -4,11 +4,14 @@ const parser = require('../../engine/parser.js')
 const roleEngine = require('../../engine/role.js')
 const prefsEngine = require('../../engine/prefs.js')
 const util = require('../../utils/util.js')
+const device = require('../../engine/device.js')
 
 Page({
   data: {
     id: '',
     isNew: true,
+    // 界面主题：onShow 时与全局对齐（首页右上角可切）
+    dark: false,
     title: '',
     content: '',
     stats: { chars: 0, sentences: 0, sections: 0, roleCount: 0 },
@@ -51,6 +54,16 @@ Page({
     navTitle: '新建台本'
   },
 
+  /**
+   * 正文的「真实当前值」。
+   *
+   * 长稿不再逐键 setData 整篇正文（原因见 onInputContent），最新值先落在 _draft 上；
+   * 所有读正文的地方一律走这里，避免出现「data 里是旧的、用户看到的是新的」。
+   */
+  _content() {
+    return this._draft != null ? this._draft : this.data.content
+  },
+
   /** 同步导航栏标题：有标题则显示标题，新建且未命名时回落「新建台本」 */
   _syncNavTitle() {
     const t = (this.data.title || '').trim()
@@ -58,6 +71,8 @@ Page({
   },
 
   onLoad(options) {
+    // 草稿槽清空：进页时以存储/新建的正文为准（_content() 会回落读 data.content）
+    this._draft = null
     // 自定义导航栏需要自己预留状态栏高度；并据屏幕宽度算出导航栏真实总高，
     // 让正文留出精确间距，避免标题栏被导航栏遮挡。
     try {
@@ -114,7 +129,7 @@ Page({
   _markSaved() {
     this._savedSnapshot = JSON.stringify({
       title: this.data.title,
-      content: this.data.content,
+      content: this._content(),
       manualRoles: this.data.manualRoles,
       roleBlacklist: this.data.roleBlacklist,
       roleAlias: this.data.roleAlias,
@@ -129,7 +144,7 @@ Page({
     return (
       JSON.stringify({
         title: this.data.title,
-        content: this.data.content,
+        content: this._content(),
         manualRoles: this.data.manualRoles,
         roleBlacklist: this.data.roleBlacklist,
         roleAlias: this.data.roleAlias,
@@ -197,6 +212,16 @@ Page({
     try {
       this._syncSmartAndHighlight(app.globalData.prefs || prefsEngine.load())
     } catch (e) {}
+    this._syncTheme()
+  },
+
+  /** 界面主题跟随全局（首页右上角切换后，这里进来自动一致） */
+  _syncTheme() {
+    const a = getApp()
+    const theme = a && typeof a.getTheme === 'function' ? a.getTheme() : 'light'
+    const dark = theme === 'dark'
+    if (this.data.dark !== dark) this.setData({ dark })
+    if (a && typeof a.applyWindowBg === 'function') a.applyWindowBg(theme)
   },
 
   onUnload() {
@@ -204,21 +229,21 @@ Page({
       this._debouncedRecalc.cancel()
     }
     if (!this._discarded && !this._leaving && this._isDirty()) {
-      const content = (this.data.content || '').trim()
+      const content = (this._content() || '').trim()
       if (content) {
         try {
           const existing = store.get(this.data.id)
           // 同 _save：先算 contentChanged 再覆盖，避免同引用自污染比较
-          const contentChanged = !!existing && existing.content !== this.data.content
+          const contentChanged = !!existing && existing.content !== this._content()
           const script = existing || store.create()
           script.id = this.data.id
           // D3：标题统一截断到 TITLE_MAX_LEN。autoName 内部已截，但用户手动改的标题
           // 没经过 autoName（且 input 的 maxlength 在某些客户端可被绕过），所以这里再做一次硬截断。
           const rawTitle = this._titleIsPlaceholder()
-            ? util.autoName(this.data.content) || util.PLACEHOLDER_TITLE
+            ? util.autoName(this._content()) || util.PLACEHOLDER_TITLE
             : (this.data.title || util.PLACEHOLDER_TITLE).trim()
           script.title = (rawTitle || util.PLACEHOLDER_TITLE).slice(0, util.TITLE_MAX_LEN) || util.PLACEHOLDER_TITLE
-          script.content = this.data.content
+          script.content = this._content()
           if (contentChanged) {
             script.lastPosition = 0
           }
@@ -278,7 +303,15 @@ Page({
   },
 
   onInputContent(e) {
-    this.setData({ content: e.detail.value })
+    const value = e.detail.value
+    // 最新正文先落在普通字段上，读值统一走 _content()（见上）
+    this._draft = value
+    // 短稿照旧同步进 data：过桥体积可以忽略，且所有依赖 data.content 的历史逻辑零改动。
+    // 长稿（短剧台本常见 1–5 万字）不逐键 setData —— 每敲一个字就把整篇正文推过
+    // 逻辑层/渲染层边界，低端机上直接表现成「按下去半天才出字」；更糟的是安卓中文
+    // 输入法在联想/纠错期间被回写 value，会把正在拼的字冲掉（宝哥反馈过的「掉字」）。
+    // 阈值按机型分档：正常机 4096 字，低端机 2048 字（见 engine/device.js）。
+    if (value.length <= device.liveInputMax()) this.setData({ content: value })
     // 边写边自动起名：标题为空时取正文开头，用户手动改过就不再覆盖
     this._autoTitleIfNeeded()
     this._debouncedRecalc()
@@ -286,7 +319,7 @@ Page({
 
   _debouncedRecalc: util.debounce(function () {
     this._recalc()
-  }, 400),
+  }, device.editRecalcMs()),
 
   /**
    * 重新统计并识别角色。
@@ -298,7 +331,7 @@ Page({
     // （否则在白底/浅色自定义背景下，角色点仍用深色背景的浅色盘 → 看不见）。
     const prefs = Object.assign({}, prefsEngine.DEFAULTS, app.globalData.prefs || prefsEngine.load())
     const isDark = prefsEngine.effectiveColors(prefs).isDark
-    const parsed = parser.parseScript(this.data.content, {
+    const parsed = parser.parseScript(this._content(), {
       charsPerLine: prefs.charsPerLine || 26,
       manualRoles: this.data.manualRoles,
       roleBlacklist: this.data.roleBlacklist,
@@ -589,7 +622,7 @@ Page({
    */
   _autoTitleIfNeeded() {
     if (!this._titleIsPlaceholder()) return
-    const auto = util.autoName(this.data.content)
+    const auto = util.autoName(this._content())
     if (auto) {
       this.setData({ title: auto })
       // 标题被内容自动命名后，顶部导航标题也要同步，避免仍显示「新建台本」
@@ -598,7 +631,7 @@ Page({
   },
 
   onTapClear() {
-    if (!this.data.content) return
+    if (!this._content()) return
     wx.showModal({
       title: '清空内容',
       content: '确定清空当前台本内容吗？',
@@ -606,6 +639,7 @@ Page({
       confirmColor: '#FF6B6B',
       success: (r) => {
         if (!r.confirm) return
+        this._draft = null
         this.setData({ content: '' })
         this._recalc()
       }
@@ -614,24 +648,24 @@ Page({
 
   /** 保存，返回台本对象；失败返回 null */
   _save() {
-    if (!this.data.content.trim()) {
+    if (!this._content().trim()) {
       util.toast('内容不能为空')
       return null
     }
     const existing = store.get(this.data.id)
     // 注意：script 与 existing 是同一引用，必须在覆盖 content 前先算好是否变化，
     // 否则比较的永远是刚写入的新值 → lastPosition 永不重置
-    const contentChanged = !!existing && existing.content !== this.data.content
+    const contentChanged = !!existing && existing.content !== this._content()
     const script = existing || store.create()
     script.id = this.data.id
     // D3：标题统一截断到 TITLE_MAX_LEN（autoName 内部已截，用户输入再保一次）。
     // 兜底：到保存这一步标题还是占位，就用正文开头自动命名
     const rawTitle = this._titleIsPlaceholder()
-      ? util.autoName(this.data.content) || util.PLACEHOLDER_TITLE
+      ? util.autoName(this._content()) || util.PLACEHOLDER_TITLE
       : (this.data.title || util.PLACEHOLDER_TITLE).trim()
     const title = (rawTitle || util.PLACEHOLDER_TITLE).slice(0, util.TITLE_MAX_LEN) || util.PLACEHOLDER_TITLE
     script.title = title
-    script.content = this.data.content
+    script.content = this._content()
     // 内容变化后重置续播位置，避免恢复到超出新内容的偏移。
     // 进度已独立成键（P3-2），需同步清掉独立进度，否则 store.getPosition 会读到旧值。
     if (contentChanged) {

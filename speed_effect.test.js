@@ -158,10 +158,12 @@ console.log('══════ 1. 数值 → px/s → 真实位移，三者必�
   const ratio = fastMove / fastPx
   ok('位移与 px/s 成正比（≈1 秒）', Math.abs(ratio - 1) < 0.12, `比值 ${ratio.toFixed(3)}`)
 
-  // 三档递增
-  const a = drag(p, 320); const pa = run(p, 400)
-  const b = drag(p, 265); const pb = run(p, 400)
-  const c = drag(p, 215); const pc = run(p, 400)
+  // 三档递增。2026-11-22 起滑块是相对拖动：每档都要先回到同一基准，
+  // 否则三次拖动会叠加（以前靠「点哪到哪」的绝对值，天然互不影响）。
+  const fromBase = (px) => { p.data.settings.speedCpm = 200; return drag(p, 270 - px) }
+  const a = fromBase(6); const pa = run(p, 400)
+  const b = fromBase(18); const pb = run(p, 400)
+  const c = fromBase(36); const pc = run(p, 400)
   ok('三档依次变快', a < b && b < c && pa < pb && pb < pc,
     `cpm ${a}/${b}/${c} → px ${pa.toFixed(0)}/${pb.toFixed(0)}/${pc.toFixed(0)}`)
 }
@@ -245,13 +247,15 @@ console.log('\n══════ 5. 点一下就抬手（异步回调里 touche
   p.onOpenMenu(); step(120)
   p._sliderRects = {}
   const before = p.data.settings.speedCpm
-  // 只发 touchstart，不发 move；且事件对象马上「清空 touches」模拟抬手
-  const ev = { currentTarget: { id: 'vs-speed', dataset: { slider: 'vs-speed' } }, touches: [{ clientX: 100, clientY: 240 }] }
+  // 只发 touchstart，不发 move；且事件对象马上「清空 touches」模拟抬手。
+  // 2026-11-22 起这**不该**改值：按下不改值是精度设计的一部分
+  //（以前按下就绝对定位，想微调先被甩走一大截）。
+  const ev = { currentTarget: { id: 'vs-speed', dataset: { slider: 'vs-speed' } }, touches: [{ clientX: 100, clientY: 200 }] }
   p.onVSliderStart(ev)
   ev.touches = [] // 抬手：touches 变空数组
   step(80)        // selectorQuery 回调在下一帧执行
   p.onVSliderEnd()
-  ok('轻点一下（缓存为空）也能落值', p.data.settings.speedCpm !== before, `${before}→${p.data.settings.speedCpm}`)
+  ok('轻点一下不改值（按下不改值是刻意的）', p.data.settings.speedCpm === before, `${before}→${p.data.settings.speedCpm}`)
   ok('异步回调没有因为 touches 为空而崩', typeof p.data.settings.speedCpm === 'number')
 }
 
@@ -384,13 +388,16 @@ console.log('\n══════ 11. 滑块对数刻度：默认 200 应该落�
   const mid = p.data.settings.speedCpm
   ok('滑块中点 ≈ 170 字/分（20 与 1500 的对数中位）', mid >= 150 && mid <= 200, 'cpm=' + mid)
 
-  // 每一段行程都应该对应「同样的倍数」：走 1/4 行程速度约 ×2.8
+  // 行程不是等差分配：走 1/4 行程，速度应该「翻倍以上」而不是只加一点。
+  // 2026-11-22 起速度改档位制（timeline.SPEED_STEPS），1/4 行程 ≈ 8 档，
+  // 200 → 450（×2.25）；对数刻度时期是 ×2.9。这里只锁「非线性且显著」，
+  // 不锁具体倍数 —— 档位表微调不该让测试红。
   p._applySliderValue('vs-speed', 200); step(30)
   const base = p.data.settings.speedCpm
   const before = p._pctOfSpeed(p.data.settings)
   p._applySliderRatio('vs-speed', Math.min(1, before / 100 + 0.25))
   const ratio = p.data.settings.speedCpm / base
-  ok('走 1/4 行程速度约变成 2.9 倍（对数刻度）', ratio > 2.3 && ratio < 3.6,
+  ok('走 1/4 行程速度至少翻倍（行程按倍数分配，不是等差）', ratio > 1.9 && ratio < 3.6,
     `${base} → ${p.data.settings.speedCpm}（×${ratio.toFixed(2)}）`)
 }
 

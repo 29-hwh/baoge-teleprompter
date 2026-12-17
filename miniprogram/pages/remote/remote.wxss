@@ -1,0 +1,274 @@
+/* ==========================================================================
+   双机遥控 · 主机端
+   ──────────────────────────────────────────────────────────────
+   和编辑页/设置页同一套尺子：浅灰底 + 白卡 + 单一蓝。
+   配对码是这一页唯一的主角，所以给它最大的字号和最松的间距，
+   其余全部压低对比度 —— 用户来这一页只干一件事：把 6 个字符念出来/对着输。
+   ========================================================================== */
+page {
+  --bg: #F2F2F7;
+  --card: #FFFFFF;
+  --ink: #000000;
+  --ink-2: #3C3C43;
+  --ink-3: #8A8A8E;
+  --line: rgba(60, 60, 67, 0.13);
+  --accent: #0A84FF;
+  --ok: #34C759;
+  --warn: #FF9F0A;
+  --err: #FF3B30;
+  --mono: 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.rc--dark {
+  --bg: #000000;
+  --card: #1C1C1E;
+  --ink: #FFFFFF;
+  --ink-2: #AEAEB2;
+  --ink-3: #8E8E93;
+  --line: rgba(84, 84, 88, 0.55);
+  --accent: #0A84FF;
+  --ok: #30D158;
+  --warn: #FF9F0A;
+  --err: #FF453A;
+
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+}
+
+.rc {
+  min-height: 100vh;
+  padding: 24rpx 32rpx calc(40rpx + env(safe-area-inset-bottom, 0px));
+}
+
+/* ── 状态条 ── */
+.rc-state {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 22rpx;
+  background: var(--card);
+  border-radius: 24rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+}
+
+.rc-state-dot {
+  flex: none;
+  width: 14rpx;
+  height: 14rpx;
+  margin-right: 14rpx;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.rc-state--ok .rc-state-dot {
+  background: var(--ok);
+  box-shadow: 0 0 12rpx rgba(52, 199, 89, 0.6);
+}
+.rc-state--ok .rc-state-t { color: var(--ok); }
+
+.rc-state--warn .rc-state-dot { background: var(--warn); }
+.rc-state--warn .rc-state-t { color: var(--ink-2); }
+
+.rc-state--err .rc-state-dot { background: var(--err); }
+.rc-state--err .rc-state-t { color: var(--err); }
+
+.rc-state-t { flex: 1; font-weight: 500; }
+
+.rc-state-r {
+  font-family: var(--mono);
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+/* ── 分组标题 ── */
+.rc-label {
+  margin: 40rpx 0 16rpx;
+  padding-left: 6rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  letter-spacing: 0.4rpx;
+  color: var(--ink-3);
+}
+
+/* ── 配对码：6 个方块 ── */
+.rc-pair {
+  display: flex;
+  justify-content: space-between;
+}
+
+.rc-pair-t {
+  flex: 1;
+  margin-right: 8rpx;
+  /* 8 位码：高度从 116 收到 104、字号 52→46，保证 8 个方块在 375px 屏上不挤 */
+  height: 104rpx;
+  line-height: 104rpx;
+  text-align: center;
+  background: var(--card);
+  border-radius: 22rpx;
+  font-family: var(--mono);
+  font-size: 46rpx;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.rc-pair-t:last-child { margin-right: 0; }
+
+.rc-sub {
+  margin-top: 16rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+/* 两行说明各占一行（模板里不用 <br>，WXML 不认） */
+.rc-sub-line {
+  display: block;
+}
+
+/* ── 网址 ── */
+.rc-url {
+  display: flex;
+  align-items: center;
+  margin-top: 24rpx;
+  padding: 22rpx 24rpx;
+  background: var(--card);
+  border-radius: 22rpx;
+}
+
+.rc-url-press { background: rgba(120, 120, 128, 0.12); }
+
+.rc-url-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 25rpx;
+  color: var(--accent);
+}
+
+.rc-url-c {
+  flex: none;
+  margin-left: 16rpx;
+  padding: 6rpx 16rpx;
+  font-size: 22rpx;
+  color: var(--accent);
+  background: rgba(10, 132, 255, 0.12);
+  border-radius: 10rpx;
+}
+
+/* ── 操作 ── */
+.rc-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.rc-btn {
+  flex: 1;
+  height: 96rpx;
+  line-height: 96rpx;
+  text-align: center;
+  border-radius: 26rpx;
+  font-size: 29rpx;
+  font-weight: 600;
+}
+
+.rc-btn--on {
+  background: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 12rpx 26rpx -12rpx rgba(10, 132, 255, 0.55);
+}
+
+.rc-btn--off {
+  background: var(--card);
+  color: var(--err);
+  border: 1rpx solid var(--line);
+}
+
+.rc-btn--ghost {
+  background: var(--card);
+  color: var(--ink);
+  border: 1rpx solid var(--line);
+  flex: 0 0 200rpx;
+}
+
+.rc-btn-press { opacity: 0.86; transform: scale(0.985); }
+
+/* ── 提示 / 说明卡 ── */
+.rc-tip {
+  margin-top: 18rpx;
+  padding: 0 6rpx;
+  font-size: 22rpx;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.rc-card {
+  padding: 26rpx 26rpx;
+  background: var(--card);
+  border-radius: 26rpx;
+}
+
+.rc-card-t {
+  font-size: 30rpx;
+  font-weight: 650;
+  letter-spacing: -0.2rpx;
+}
+
+.rc-card-d {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.75;
+  color: var(--ink-2);
+}
+
+.rc-code-line {
+  margin: 16rpx 0;
+  padding: 16rpx 18rpx;
+  background: rgba(120, 120, 128, 0.12);
+  border-radius: 14rpx;
+  font-family: var(--mono);
+  font-size: 25rpx;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+/* ── 按键说明 ── */
+.rc-keys { padding: 8rpx 26rpx; }
+
+.rc-key {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid var(--line);
+}
+.rc-key:last-child { border-bottom: none; }
+
+.rc-key-n {
+  font-size: 27rpx;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rc-key-d {
+  margin-left: 20rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.rc-foot {
+  margin-top: 40rpx;
+  padding: 0 6rpx;
+  font-size: 21rpx;
+  line-height: 1.7;
+  color: var(--ink-3);
+}

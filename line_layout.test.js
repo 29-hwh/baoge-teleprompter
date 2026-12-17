@@ -116,7 +116,10 @@ console.log('══════ 1. 行盒不再写死高度 ══════')
   const fs = require('fs')
   const wxml = fs.readFileSync('./miniprogram/pages/teleprompter/teleprompter.wxml', 'utf8')
   const wxss = fs.readFileSync('./miniprogram/pages/teleprompter/teleprompter.wxss', 'utf8')
-  ok('行样式用 min-height', /min-height:\s*' \+ lineHeightPx/.test(wxml))
+  // 2026-11-22：行高从「每行内联 min-height」改成「.tp-lines 下发 --lh，CSS 里用 min-height: var(--lh)」。
+  // 意图不变：必须是 min-height 而不是 height，折行时盒子自己撑开、不压下一行。
+  ok('行高用 min-height（CSS 变量下发，不是每行内联）',
+    /min-height:\s*var\(--lh/.test(wxss) && /--lh:\s*\{\{lineHeightPx\}\}px/.test(wxml))
   ok('行样式不再有 height: {{lineHeightPx}}', !/style="height: \{\{lineHeightPx\}\}px;/.test(wxml))
   ok('.tp-align-justify 已下线（对齐只剩居中/左）', !/\.tp-align-justify/.test(wxss))
   ok('.tp-line overflow 保持 visible（折行不裁字）', /\.tp-line\s*\{[^}]*overflow:\s*visible/.test(wxss))
@@ -125,14 +128,18 @@ console.log('══════ 1. 行盒不再写死高度 ══════')
 /* ── 2. 折行估高 ── */
 console.log('══════ 2. 超宽行按 2 行算高 ══════')
 {
-  // 375 宽 / 字号 45 / 内容宽 100%：每行 7 个汉字。
-  // 下面这句第 8 个字符是「。」（避头尾规则不允许出现在行首），解析器会把它留在上一行，
-  // 于是这一行有 8 个字、必然被 CSS 折成两行 —— 老版本写死 height 时就是这里叠字。
-  const p = fresh('一二三四五六七。\n乙：短句')
+  // 这个用例专测「避头尾 + 估高」这条链路：
+  // 解析器把句号留在上一行（悬挂标点），于是这一行比每行字数多 1 个字，
+  // 必然被 CSS 折成两行 —— 老版本写死 height 时就是这里叠字。
+  // 每行字数随字号变（45 → 38 后是 8），所以先探一次 cpl 再构造，别写死字数。
+  const probe = fresh('一\n乙：短')
+  const cpl = probe._charsPerLine
+  const body = '字'.repeat(cpl) + '。'
+  const p = fresh(body + '\n乙：短句')
   const lineH = p.data.lineHeightPx
-  const over = p.displayLines.filter((l) => l.body && l.body.length >= 8)
-  ok('确实存在超宽行（构造前提）', over.length > 0, 'lines=' + p.displayLines.map((l) => l.body).join('|'))
-  ok('超宽行按 2 行算高', p._lineHs[0] === lineH * 2, `hs=${p._lineHs.join(',')}`)
+  ok('确实存在超宽行（构造前提）', p.displayLines[0] && p.displayLines[0].body.length === cpl + 1,
+    `cpl=${cpl}, 首行 ${p.displayLines[0] && p.displayLines[0].body.length} 字`)
+  ok('超宽行按 2 行算高', p._lineHs[0] === lineH * 2, `hs=${p._lineHs.join(',')} lineH=${lineH}`)
   ok('短行仍是 1 行', p._lineHs[p._lineHs.length - 1] === lineH, `hs=${p._lineHs.join(',')}`)
   ok('contentHeight = 各行高度之和', p.contentHeight === p._lineHs.reduce((a, b) => a + b, 0))
   ok('行高地形图单调递增', p._lineTops.every((v, i) => i === 0 || v > p._lineTops[i - 1]))

@@ -12,8 +12,6 @@
   right: 0;
   z-index: 50;
   background: rgba(0, 0, 0, 0.82);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1rpx solid var(--border);
 }
 
@@ -88,8 +86,6 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -450,8 +446,6 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -596,8 +590,6 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -748,4 +740,482 @@
   padding: 2.4vmin 0;
   border-radius: 14rpx;
   border-radius: 1.87vmin;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   2026-11-23 · 苹果风浅色主题（页面级覆盖）
+   ──────────────────────────────────────────────────────────────────────
+   编辑页原先跟随 app.wxss 的深色主题，从浅色首页点进来会「突然变黑」，
+   是整套界面里最明显的割裂点。
+
+   这里在**页面作用域**内重定义同一组变量：只影响本页，
+   不动 app.wxss —— 提词页仍是深色（看稿需要），预览页也不受影响。
+
+   注意：WeChat 的 input / textarea 是原生组件，部分基础库不继承 CSS 变量，
+   所以文字颜色必须写死实际色值，不能只靠 var(--text)。
+   ══════════════════════════════════════════════════════════════════════ */
+page {
+  --bg: #F2F2F7;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F2F2F7;
+  --text: #000000;
+  --text-secondary: #3C3C43;
+  --text-tertiary: #8A8A8E;
+  --border: rgba(60, 60, 67, 0.13);
+  --border-strong: rgba(60, 60, 67, 0.24);
+  --accent: #0A84FF;
+  --danger: #FF3B30;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ── 导航栏：浅色毛玻璃 ── */
+.ed-nav {
+  background: rgba(242, 242, 247, 0.96);
+  border-bottom: 1rpx solid var(--border);
+}
+
+.ed-nav-back {
+  color: var(--accent);
+}
+
+.ed-nav-title {
+  color: #000000;
+  font-weight: 600;
+}
+
+/* ── 卡片：白底、28rpx 圆角、极淡阴影（与首页同一套尺子） ── */
+.card {
+  background: var(--bg-card);
+  border: none;
+  border-radius: 28rpx;
+  padding: 28rpx 30rpx;
+  box-shadow: 0 1rpx 3rpx rgba(0, 0, 0, 0.04);
+}
+
+.card-title {
+  font-weight: 600;
+  letter-spacing: -0.2rpx;
+}
+
+/* ── 输入区：浅灰内嵌块，不用描边 ── */
+.ed-title-input,
+.ed-body-text,
+.textarea,
+.input {
+  background: #F2F2F7;
+  border: none;
+  border-radius: 20rpx;
+  color: #000000;
+  caret-color: #0A84FF;
+}
+
+.ed-title-ph,
+.ed-body-ph {
+  color: #B0B0B5;
+}
+
+/* 全局 .textarea 写死了白字，这里必须盖回来 */
+.textarea {
+  color: #000000;
+}
+
+/* ── 按钮 ── */
+.btn {
+  border-radius: 30rpx;
+  border: none;
+  background: #FFFFFF;
+  color: #000000;
+  font-weight: 600;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 12rpx 26rpx -12rpx rgba(10, 132, 255, 0.55);
+}
+
+.btn-ghost {
+  background: #FFFFFF;
+  border: 1rpx solid var(--border);
+  color: #000000;
+}
+
+/* ── 角色区 ── */
+.role-chip {
+  background: #F2F2F7;
+}
+
+.role-merge {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.seg-btn {
+  background: #F2F2F7;
+  border: none;
+  border-radius: 999rpx;
+  color: rgba(60, 60, 67, 0.7);
+}
+
+.seg-btn.on {
+  color: #FFFFFF;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.role-display-check {
+  color: var(--accent);
+}
+
+.manual-chip {
+  background: #F2F2F7;
+}
+
+.tip-bar {
+  background: #FFF4E5;
+  color: #A86100;
+}
+
+/* ── 分割线：浅色下用发丝线，不用 60% 透明的粗线 ── */
+.divider {
+  background: var(--border);
+}
+
+/* ── 新手引导卡：深底改白卡，琥珀改蓝 ── */
+.ed-guide-card {
+  background: #FFFFFF;
+  border-radius: 32rpx;
+  box-shadow: 0 40rpx 80rpx -40rpx rgba(0, 0, 0, 0.35);
+}
+
+.ed-guide-title {
+  color: #000000;
+}
+
+.ed-guide-sub {
+  color: var(--text-tertiary);
+}
+
+.ed-guide-num {
+  border: 1px solid rgba(10, 132, 255, 0.35);
+  background: rgba(10, 132, 255, 0.10);
+  color: var(--accent);
+}
+
+.ed-guide-demo {
+  background: #F2F2F7;
+  border-left: 2px solid rgba(10, 132, 255, 0.55);
+}
+
+.ed-guide-demo-row {
+  color: rgba(60, 60, 67, 0.85);
+}
+
+.ed-guide-b {
+  color: #000000;
+}
+
+.ed-guide-d {
+  color: var(--text-tertiary);
+}
+
+.ed-guide-btn {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-radius: 24rpx;
+}
+
+/* ── 弹窗：白卡 + iOS 式圆角 ── */
+.ed-modal {
+  background: #FFFFFF;
+  border-top-left-radius: 32rpx;
+  border-top-right-radius: 32rpx;
+}
+
+.ed-modal-title {
+  color: #000000;
+}
+
+.ed-modal-row-b {
+  color: #000000;
+}
+
+.ed-modal-btn {
+  border-radius: 30rpx;
+}
+
+.ed-exit-card {
+  background: #FFFFFF;
+  border-radius: 32rpx;
+}
+
+.ed-exit-title {
+  color: #000000;
+}
+
+.ed-exit-btn {
+  border-radius: 30rpx;
+}
+
+.ed-exit-btn.ghost {
+  background: #F2F2F7;
+  color: #000000;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   2026-11-23 · 深色主题（页面级）
+   ──────────────────────────────────────────────────────────────────────
+   与首页共用一套「黑白反转」的逻辑：浅色时白卡黑字，深色时黑卡白字。
+   变量挂在 .page 上（页面根节点），子元素继承，不需要第二套选择器。
+   输入框是原生组件、不继承变量，所以文字色必须在下面单独写白。
+   ══════════════════════════════════════════════════════════════════════ */
+.page--dark {
+  --bg: #000000;
+  --bg-card: #1C1C1E;
+  --bg-elevated: #1C1C1E;
+  --text: #FFFFFF;
+  --text-secondary: #AEAEB2;
+  --text-tertiary: #8E8E93;
+  --border: rgba(84, 84, 88, 0.55);
+  --border-strong: rgba(84, 84, 88, 0.80);
+  --accent: #0A84FF;
+  --danger: #FF453A;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.page--dark .ed-nav {
+  background: rgba(0, 0, 0, 0.96);
+  border-bottom-color: var(--border);
+}
+
+.page--dark .ed-nav-title {
+  color: #FFFFFF;
+}
+
+/* 原生输入：变量进不去，逐个写死 */
+.page--dark .ed-title-input,
+.page--dark .ed-body-text,
+.page--dark .textarea,
+.page--dark .input {
+  background: #1C1C1E;
+  color: #FFFFFF;
+  caret-color: #0A84FF;
+}
+
+.page--dark .ed-title-ph,
+.page--dark .ed-body-ph {
+  color: #6C6C70;
+}
+
+.page--dark .card {
+  box-shadow: none;
+}
+
+.page--dark .btn-ghost {
+  background: #1C1C1E;
+  border-color: var(--border);
+  color: #FFFFFF;
+}
+
+.page--dark .seg-btn {
+  background: #2C2C2E;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.page--dark .role-chip,
+.page--dark .manual-chip {
+  background: #2C2C2E;
+}
+
+.page--dark .ed-guide-card,
+.page--dark .ed-modal,
+.page--dark .ed-exit-card {
+  background: #1C1C1E;
+}
+
+.page--dark .ed-guide-title,
+.page--dark .ed-modal-title,
+.page--dark .ed-exit-title,
+.page--dark .ed-guide-b,
+.page--dark .ed-modal-row-b {
+  color: #FFFFFF;
+}
+
+.page--dark .ed-guide-demo {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.page--dark .ed-guide-demo-row {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.page--dark .ed-exit-btn.ghost {
+  background: #2C2C2E;
+  color: #FFFFFF;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏 / 电脑端（2026-11-23）
+   ──────────────────────────────────────────────────────────────────────
+   编辑页原来一个断点都没有：窗口拉到 1200px 时，29rpx 的正文变成 46px，
+   输入框一行只能放十来个字，等于没法写稿。
+
+   处理原则：
+     1) 内容列限宽 820px 居中 —— 和读稿的舒适行长对齐，不铺满整个窗口；
+     2) 字号一律换成 px（rpx ÷ 2 就是手机上的观感）；
+     3) 自定义导航栏是 fixed 的，要单独居中，否则会横贯整个窗口。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .page {
+    max-width: 680px;
+    margin: 0 auto;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  /* fixed 元素不吃父级 max-width，只能自己居中 */
+  .ed-nav {
+    left: 50%;
+    right: auto;
+    width: 100%;
+    max-width: 680px;
+    transform: translateX(-50%);
+  }
+
+  .ed-nav-title { font-size: 15px; line-height: 20px; }
+  .ed-nav-back { font-size: 15px; }
+
+  .ed-title-input {
+    font-size: 19px;
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+
+  .textarea,
+  .ed-body-text {
+    font-size: 15px;
+  }
+
+  .card {
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+
+  .card-title { font-size: 14px; }
+
+  .btn {
+    font-size: 15px;
+    border-radius: 15px;
+  }
+
+  .seg-btn { font-size: 12px; padding: 3px 10px; }
+  .role-name { font-size: 14px; }
+  .role-chip { border-radius: 8px; }
+
+  .tip-bar {
+    font-size: 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+
+  .ed-guide-title { font-size: 17px; }
+  .ed-guide-b { font-size: 14px; }
+  .ed-guide-d,
+  .ed-guide-sub { font-size: 12px; }
+  .ed-guide-demo-row { font-size: 13px; }
+  .ed-modal-title { font-size: 17px; }
+  .ed-modal-row-b { font-size: 14px; }
+  .ed-exit-title { font-size: 16px; }
+  .ed-exit-btn { font-size: 15px; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏字号（2026-11-23，按 rpx÷2 自动换算）
+   ──────────────────────────────────────────────────────────────────────
+   本页所有 rpx 字号都在这儿统一钉回「手机上的观感」。
+   手写容易漏，这份是从上面的规则里机械换算出来的：
+   750rpx 设计稿里 1rpx = 0.5px，所以把每个 rpx 值除以 2 即可。
+   以后新增控件只要用 rpx 写字号，这层也会自动兜住（前提是重新生成）。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .ed-nav-back { font-size: 15.0px; }
+  .ed-nav-back-ico { font-size: 24.0px; }
+  .ed-nav-title { font-size: 15.0px; }
+  .ed-exit-title { font-size: 17.0px; }
+  .ed-exit-sub { font-size: 13.0px; }
+  .ed-exit-btn { font-size: 15.5px; }
+  .link-btn { font-size: 13.0px; }
+  .role-name { font-size: 14.0px; }
+  .role-del { font-size: 15.0px; }
+  .role-merge { font-size: 11.0px; }
+  .manual-chip { font-size: 12.0px; }
+  .tip-bar { font-size: 12.0px; }
+  .role-display-entry-label { font-size: 13.0px; }
+  .role-display-entry-state { font-size: 12.0px; }
+  .role-display-entry-arrow { font-size: 12.0px; }
+  .role-risk-title { font-size: 13.0px; }
+  .role-risk-text { font-size: 12.0px; }
+  /* 智能已关闭时的占位说明（配置保留，关掉开关即恢复） */ .role-display-off-tip { font-size: 12.0px; }
+  .seg-btn { font-size: 12.0px; }
+  .role-display-check { font-size: 13.0px; }
+  .role-display-name { font-size: 13.0px; }
+  .ed-modal-title { font-size: 17.0px; }
+  .ed-modal-sub { font-size: 12.0px; }
+  .ed-modal-row-b { font-size: 15.0px; }
+  .ed-modal-btn { font-size: 15.5px; }
+  .switch-title { font-size: 15.0px; }
+  .ed-guide-title { font-size: 17.0px; }
+  .ed-guide-sub { font-size: 11.0px; }
+  .ed-guide-demo-row { font-size: 11.0px; }
+  .ed-guide-b { font-size: 13.0px; }
+  .ed-guide-d { font-size: 11.0px; }
+  .ed-guide-btn { font-size: 14.0px; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   大屏字号（2026-11-23 自动生成，勿手改）
+   ──────────────────────────────────────────────────────────────────────
+   换算口径：px = rpx × 0.56，下限 12px。
+   为什么不是 ÷2：÷2 得到的是「手机上的物理观感」，但电脑端内容列有 980px 宽，
+   同样的 px 会显得偏小；×0.56 比 ÷2 大 12%，再加 12px 下限，
+   辅助小字（10–11px）才不会糊成一片。
+   新增控件只要用 rpx 写字号，重新跑一次生成脚本即可兜住。
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 600px) {
+  .ed-nav-back { font-size: 16.8px; }
+  .ed-nav-back-ico { font-size: 26.9px; }
+  .ed-nav-title { font-size: 16.8px; }
+  .ed-exit-title { font-size: 19.0px; }
+  .ed-exit-sub { font-size: 14.6px; }
+  .ed-exit-btn { font-size: 17.4px; }
+  .link-btn { font-size: 14.6px; }
+  .role-name { font-size: 15.7px; }
+  .role-del { font-size: 16.8px; }
+  .role-merge { font-size: 12.3px; }
+  .manual-chip { font-size: 13.4px; }
+  .tip-bar { font-size: 13.4px; }
+  .role-display-entry-label { font-size: 14.6px; }
+  .role-display-entry-state { font-size: 13.4px; }
+  .role-display-entry-arrow { font-size: 13.4px; }
+  .role-risk-title { font-size: 14.6px; }
+  .role-risk-text { font-size: 13.4px; }
+  /* 智能已关闭时的占位说明（配置保留，关掉开关即恢复） */ .role-display-off-tip { font-size: 13.4px; }
+  .seg-btn { font-size: 13.4px; }
+  .role-display-check { font-size: 14.6px; }
+  .role-display-name { font-size: 14.6px; }
+  .ed-modal-title { font-size: 19.0px; }
+  .ed-modal-sub { font-size: 13.4px; }
+  .ed-modal-row-b { font-size: 16.8px; }
+  .ed-modal-btn { font-size: 17.4px; }
+  .switch-title { font-size: 16.8px; }
+  .ed-guide-title { font-size: 19.0px; }
+  .ed-guide-sub { font-size: 12.3px; }
+  .ed-guide-demo-row { font-size: 12.3px; }
+  .ed-guide-b { font-size: 14.6px; }
+  .ed-guide-d { font-size: 12.3px; }
+  .ed-guide-btn { font-size: 15.7px; }
 }

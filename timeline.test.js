@@ -29,7 +29,7 @@ function near(a, b, eps) {
 }
 
 console.log('=== [1] 常量与浅纸一致 ===')
-check('CPM 20/1500/10/200', T.CPM_MIN === 20 && T.CPM_MAX === 1500 && T.CPM_STEP === 10 && T.CPM_DEFAULT === 200)
+check('CPM 20/1500/10/180', T.CPM_MIN === 20 && T.CPM_MAX === 1500 && T.CPM_STEP === 10 && T.CPM_DEFAULT === 180)
 check('旧标尺 0/125/8/4（与 cpm 上限 1500 对齐）', T.LEGACY_SPEED_MIN === 0 && T.LEGACY_SPEED_MAX === 125 && T.LEGACY_SPEED_DEFAULT === 8 && T.LEGACY_PX_PER_SEC === 4)
 check('行高系数 1.2', T.LINE_HEIGHT_FACTOR === 1.2)
 check('左右内边距 16', T.TEXT_PADDING_X === 16)

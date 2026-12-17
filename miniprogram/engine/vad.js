@@ -17,7 +17,13 @@ const FRAME_MS = (FRAME_SIZE_KB * 1024) / (SAMPLE_RATE * 2 / 1000) // ≈ 64
 const CALIBRATE_MS = 2000 // 环境噪声采样时长
 const SMOOTH_A = 0.7 // 历史权重
 const SMOOTH_B = 0.3 // 当前帧权重
-const SILENCE_STOP_MS = 800 // 静音多久判定为停止
+const SILENCE_STOP_MS = 800 // 静音多久判定为停止（默认值）
+/**
+ * 噪声基线的放大系数：阈值 = 环境噪声 × 该系数。
+ * 系数越小越灵敏（小声也能触发），越大越抗噪（片场/街边用）。
+ * 2026-11-30 从写死改成可调 —— 同一套默认值不可能同时适合安静室内和嘈杂片场。
+ */
+const SENS_FACTOR = 2.5
 const MIN_THRESHOLD = 0.008 // 阈值下限，防止极度安静环境下灵敏度爆表
 
 /**
@@ -89,6 +95,9 @@ class VoiceController {
     this.calibEndAt = 0
     this.silenceMs = 0
     this.threshold = MIN_THRESHOLD
+    // 可调项（2026-11-30）：默认值等于旧行为，不传就是原样
+    this.sensFactor = SENS_FACTOR
+    this.silenceStopMs = SILENCE_STOP_MS
 
     this.onVoice = function () {}
     this.onSilence = function () {}
@@ -109,6 +118,20 @@ class VoiceController {
       this.recorder.onError(this._bindError)
     }
     return this.recorder
+  }
+
+  /**
+   * 调参（不改运行状态）：灵敏度与停判时长。
+   * @param {Object} o { sensFactor: number, silenceStopMs: number }
+   */
+  setOptions(o) {
+    const x = o || {}
+    if (typeof x.sensFactor === 'number' && x.sensFactor > 0.5) this.sensFactor = x.sensFactor
+    if (typeof x.silenceStopMs === 'number' && x.silenceStopMs >= 200) this.silenceStopMs = x.silenceStopMs
+    // 阈值要立刻跟着变，否则要等下一次校准（用户会以为改了没生效）
+    if (this.noiseBase > 0) {
+      this.threshold = Math.max(MIN_THRESHOLD, this.noiseBase * this.sensFactor)
+    }
   }
 
   /**
@@ -204,7 +227,7 @@ class VoiceController {
       let s = 0
       for (let i = 0; i < this.calibSamples.length; i++) s += this.calibSamples[i]
       this.noiseBase = s / this.calibSamples.length
-      this.threshold = Math.max(MIN_THRESHOLD, this.noiseBase * 2.5)
+      this.threshold = Math.max(MIN_THRESHOLD, this.noiseBase * this.sensFactor)
       this.calibSamples = []
       this.onCalibrated(this.threshold)
     }
@@ -222,7 +245,7 @@ class VoiceController {
     } else {
       if (this.speaking) {
         this.silenceMs += FRAME_MS
-        if (this.silenceMs >= SILENCE_STOP_MS) {
+        if (this.silenceMs >= this.silenceStopMs) {
           this.speaking = false
           this.onSilence()
         }

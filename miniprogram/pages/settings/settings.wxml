@@ -8,7 +8,7 @@
   用户在一边改完到另一边看是"没生效"，比没有入口更糟。
   现在本页只负责两件事：①告诉用户去哪里改；②给出直达入口。
 -->
-<view class="container">
+<view class="container {{dark ? 'container--dark' : ''}}">
 
   <view class="hint-bar">
     <view class="hint-title">设置已全部并入提词页</view>
@@ -23,6 +23,23 @@
     <view class="line" wx:for="{{groups}}" wx:key="title">
       <view class="line-label">{{item.title}}</view>
       <view class="line-value">{{item.where}}</view>
+    </view>
+  </view>
+
+  <view class="group-title">功能</view>
+  <view class="group-card">
+    <!-- 遥控入口：功能封存中（config.REMOTE_LOCKED），压淡但保留 —— 让「以后会有」可见，
+         又不会让人点进一个没有一个通道能用的半成品。 -->
+    <view
+      class="line {{remoteLocked ? 'line--locked' : ''}}"
+      bindtap="onTapRemoteInfo"
+      hover-class="{{remoteLocked ? 'none' : 'line-press'}}"
+    >
+      <view class="line-label">
+        双机遥控器
+        <text class="line-tag">开发中</text>
+      </view>
+      <view class="line-value">{{remoteLocked ? '暂未开放' : '去配对'}}</view>
     </view>
   </view>
 

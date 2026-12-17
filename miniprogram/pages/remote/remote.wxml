@@ -1,0 +1,89 @@
+<!--
+  双机遥控（主机端）
+  ──────────────────────────────────────────────────────────────
+  这一页只做三件事：
+   1) 把 8 位配对码放大给用户看；
+   2) 告诉他在另一台手机上打开哪个网址；
+   3) 显示「现在有没有遥控机在手」。
+  真正的按键处理不在这里 —— 在提词页（engine/remote.js 的 onKey 回调），
+  因为遥控要能控制正在播放的那一页，不能要求用户先回到这里。
+-->
+<view class="rc {{dark ? 'rc--dark' : ''}}">
+
+  <!-- 状态条 -->
+  <view class="rc-state rc-state--{{statusKind}}">
+    <view class="rc-state-dot"></view>
+    <text class="rc-state-t">{{statusText}}</text>
+    <text wx:if="{{rtt}}" class="rc-state-r">{{rtt}}ms</text>
+  </view>
+
+  <!-- 未配置：给出明确的下一步，而不是一个死按钮 -->
+  <block wx:if="{{!configured}}">
+    <view class="rc-card">
+      <view class="rc-card-t">还没接中继服务器</view>
+      <view class="rc-card-d">
+        双机遥控需要一台能同时被两台手机访问的服务器（自建或云主机都行）。
+        把地址填进 miniprogram/config.js 的 REMOTE_RELAY，形如：
+      </view>
+      <view class="rc-code-line">wss://你的域名/ws</view>
+      <view class="rc-card-d">
+        同时要把这个域名加到小程序后台「服务器域名 · socket 合法域名」。
+        服务器程序在 tools/remote-relay，启动方法见该目录 README。
+      </view>
+    </view>
+  </block>
+
+  <!-- 已配置 -->
+  <block wx:else>
+    <view class="rc-label">配对码</view>
+    <view class="rc-pair">
+      <text class="rc-pair-t" wx:for="{{roomChars}}" wx:key="index" wx:for-item="ch">{{ch}}</text>
+    </view>
+    <!-- 换行必须用两个块级文本：WXML 不认 HTML 的空标签（br 之类），
+         写上去会被当成没闭合的开始标签，整个页面编译失败（2026-11-26 踩过）。 -->
+    <view class="rc-sub">
+      <text class="rc-sub-line">在另一台手机上打开下面网址，输入这 8 位</text>
+      <text class="rc-sub-line">连上后对面能看到你正在念哪一句</text>
+    </view>
+
+    <view class="rc-url" bindtap="onCopyUrl" hover-class="rc-url-press">
+      <text class="rc-url-t">{{remoteUrl}}</text>
+      <text class="rc-url-c">复制</text>
+    </view>
+
+    <view class="rc-actions">
+      <view class="rc-btn {{on ? 'rc-btn--off' : 'rc-btn--on'}}" bindtap="onToggle" hover-class="rc-btn-press">
+        {{on ? '关闭遥控' : '开启遥控'}}
+      </view>
+      <view class="rc-btn rc-btn--ghost" bindtap="onRegen" hover-class="rc-btn-press">换一个码</view>
+    </view>
+
+    <view class="rc-tip" wx:if="{{on && warm}}">
+      服务器正在启动（首次连接约 5–10 秒），之后会快很多。
+    </view>
+    <view class="rc-tip" wx:elif="{{statusKind === 'ok'}}">
+      遥控机正在手上，能实时看到你念到哪一句，也能在画面上拖着快进快退。
+      可以关掉这一页，回提词页继续用，连接不会断。
+    </view>
+    <view class="rc-tip" wx:elif="{{on}}">
+      已开启，正在等遥控机输入配对码。关掉这一页也不影响播放。
+    </view>
+    <view class="rc-tip" wx:else>点「开启遥控」后，配对码才会生效。</view>
+  </block>
+
+  <!-- 按键说明：和遥控页一一对应，避免用户盲猜 -->
+  <view class="rc-label">遥控机上有什么</view>
+  <view class="rc-card rc-keys">
+    <view class="rc-key"><text class="rc-key-n">播放 / 暂停</text><text class="rc-key-d">最常用，也是空格键</text></view>
+    <view class="rc-key"><text class="rc-key-n">加速 / 减速</text><text class="rc-key-d">按住可连发，一档一档走</text></view>
+    <view class="rc-key"><text class="rc-key-n">回退 / 前进</text><text class="rc-key-d">一次三行，跟手势翻页一致</text></view>
+    <view class="rc-key"><text class="rc-key-n">回到开头 / 下一篇</text><text class="rc-key-d">回到开头不可撤销</text></view>
+    <view class="rc-key"><text class="rc-key-n">实时画面</text><text class="rc-key-d">对面能看到当前念到哪一行</text></view>
+    <view class="rc-key"><text class="rc-key-n">拖动画面</text><text class="rc-key-d">快进快退，跟手</text></view>
+    <view class="rc-key"><text class="rc-key-n">轻点画面</text><text class="rc-key-d">暂停 / 继续</text></view>
+    <view class="rc-key"><text class="rc-key-n">提词镜像</text><text class="rc-key-d">和菜单里的镜像同一个开关</text></view>
+    <view class="rc-key"><text class="rc-key-n">镜像布局</text><text class="rc-key-d">遥控页右上角，只换左右不翻字</text></view>
+  </view>
+
+  <view class="rc-foot">配对码只是房间号，不含任何台本内容；服务器只转发按键，不存稿。</view>
+</view>

@@ -79,9 +79,20 @@ console.log('══════ 3. 设置页保留下来的职责 ════�
   ok('设置页给出「去哪改」的指引', SET_WXML.indexOf('去哪改') >= 0 && SET_WXML.indexOf('菜单') >= 0)
   ok('设置页有直达菜单的按钮', SET_WXML.indexOf('onTapOpenMenu') >= 0)
   ok('直达按钮带 menu=1（进提词页自动开菜单）', /menu=1/.test(SET_JS))
-  ok('设置页只剩说明/关于两组，没有第三组设置卡',
-    (SET_WXML.match(/class="group-title"/g) || []).length === 2,
-    String((SET_WXML.match(/class="group-title"/g) || []).length))
+  /*
+   * 2026-11-23 起允许第三组「功能」，但只放**无控件**的入口（如「蓝牙遥控器 · 开发中」）。
+   * 这条断言的用意是「不许长成第二个开关面板」，不是「必须正好两组」——
+   * 所以改成白名单：分组标题只能是这三个，出现「字号 / 速度 / 配色」之类的
+   * 设置分组立刻失败。上面的第 2 节已经另外保证了本页没有任何设置控件。
+   */
+  const groupTitles = (SET_WXML.match(/class="group-title">([^<]+)</g) || []).map((x) =>
+    x.replace(/class="group-title">/, '').replace(/<$/, '').trim()
+  )
+  ok(
+    '设置页分组只能是「去哪改 / 功能 / 关于」，没有设置类分组',
+    groupTitles.length >= 2 && groupTitles.every((t) => ['去哪改', '功能', '关于'].indexOf(t) >= 0),
+    groupTitles.join(',')
+  )
 }
 
 /* ── 4. 提词页要认 menu=1 ── */

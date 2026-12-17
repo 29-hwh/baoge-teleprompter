@@ -32,6 +32,7 @@
       <view class="seg-name">{{item.name || ('第' + (index + 1) + ' 集')}}</view>
       <view class="seg-sub">{{item.lineCount}} 行</view>
       <view class="seg-prev">{{item.preview}}</view>
+      <view wx:if="{{item.last}}" class="seg-last">末行：{{item.last}}</view>
     </view>
 
     <view class="src-title">原文</view>

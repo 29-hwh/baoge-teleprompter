@@ -183,10 +183,28 @@ console.log('\n═══ 5. 模板与样式契约 ═══')
   ok('左右安全区以 CSS 变量注入', WXML.indexOf('--safe-l') >= 0 && WXSS.indexOf('var(--safe-l') >= 0)
   ok('页脚不再 fixed（fixed 会永久压住列表最后一屏）', !/\.idx-foot\s*\{[^}]*position:\s*fixed/.test(WXSS))
   ok('主操作不再 sticky（sticky top:0 会顶到胶囊下面）', !/\.idx-actions\s*\{[^}]*position:\s*sticky/.test(WXSS))
-  ok('列表末尾有「再新建一篇」兜底入口', WXML.indexOf('idx-more') >= 0 && WXML.indexOf('再新建一篇') >= 0)
+  // 2026-11-23 用户要求去掉列表末尾的「再新建一篇」：入口已在首屏第一落点，
+  // 底部再放一个只会让人以为有两个新建路径。
+  ok('列表末尾不再有「再新建一篇」兜底入口', WXML.indexOf('idx-more') < 0 && WXML.indexOf('再新建一篇') < 0)
   ok('宽屏断点用 px 而非 rpx（rpx 在平板上会放大两倍）', /@media \(min-width: 600px\)[\s\S]{0,400}font-size: 40px/.test(WXSS))
   ok('尊重「减弱动效」系统设置', WXSS.indexOf('prefers-reduced-motion') >= 0)
   ok('朱红不再用于分组标记', !/\.idx-folder-tick\s*\{[^}]*background:\s*var\(--red\)/.test(WXSS))
+
+  /* ── 一键回顶（2026-11-23）── */
+  const JS = fs.readFileSync(path.join(__dirname, 'miniprogram/pages/index/index.js'), 'utf8')
+  ok('有回顶浮钮且绑定了 onBackToTop', WXML.indexOf('idx-top') >= 0 && WXML.indexOf('onBackToTop') >= 0)
+  ok('回顶浮钮是 fixed（否则跟着列表滚走）', /\.idx-top\s*\{[^}]*position:\s*fixed/.test(WXSS))
+  ok('回顶浮钮让出底部安全区', /\.idx-top\s*\{[^}]*env\(safe-area-inset-bottom/.test(WXSS))
+  ok('回顶浮钮 z-index 低于弹窗(60)', /\.idx-top\s*\{[^}]*z-index:\s*40/.test(WXSS))
+  // 关键性能契约：onPageScroll 每帧都触发，禁止无条件 setData
+  ok('滚动监听存在', JS.indexOf('onPageScroll') >= 0)
+  ok(
+    '滚动监听只在状态变化时 setData（每帧无条件 setData 会拖死低端机）',
+    /onPageScroll[\s\S]{0,400}?if \(should === this\._showTopBtn\) return[\s\S]{0,200}?setData\(\{ showTopBtn: should \}\)/.test(
+      JS
+    )
+  )
+  ok('回顶走 pageScrollTo', /onBackToTop\(\)[\s\S]{0,200}?wx\.pageScrollTo/.test(JS))
 }
 
 console.log('\n────────────────────────────')
