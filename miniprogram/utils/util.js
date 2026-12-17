@@ -225,6 +225,10 @@ const AD_TAG_HEAD_RE = new RegExp(
   ')(?:[（(][\\u4e00-\\u9fa5A-Za-z0-9]{1,8}[）)]){0,2}$'
 )
 
+/** 拍法/画幅标记前缀：【横】【竖】【横屏】【竖屏】【横版】【竖版】【横屏1】…
+ *  2026-12-18 新一批稿标题形如「【横】真人新账号短剧硬广06-河南」，它只是标记不是标题本体，
+ *  匹配标签规则前先剥掉（标题展示仍保留原文，不丢字）。 */
+const ORIENT_PREFIX_RE = /^[【\[［]\s*(?:横|竖)(?:屏|版)?\s*\d{0,2}\s*[】\]］]\s*/
 const TAG_HEAD_PATTERNS = [
   /^【横屏\s*\d+】/i,
   /脚本\s*\d+\s*-\s*htn\s*$/i,
@@ -254,7 +258,8 @@ function looksLikeTagTitle(s) {
   if (/[：:]/.test(t)) return false
   if (NOT_TAG_PUNCT_RE.test(t)) return false
   if (META_LINE_RE.test(t)) return false
-  return TAG_HEAD_PATTERNS.some((re) => re.test(t))
+  const core = t.replace(ORIENT_PREFIX_RE, '')
+  return TAG_HEAD_PATTERNS.some((re) => re.test(t) || re.test(core))
 }
 
 
